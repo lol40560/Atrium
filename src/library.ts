@@ -138,6 +138,13 @@ export interface ActiveGame {
   bottleName?: string | null;
 }
 
+export interface ResolutionOverride {
+  width?: number;
+  height?: number;
+  windowMode?: "default" | "fullscreen" | "borderless" | "windowed";
+  extraArgs?: string;
+}
+
 export type CompatTier =
   | "verified"
   | "playable"

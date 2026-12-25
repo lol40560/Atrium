@@ -22,6 +22,7 @@ Because this is an unsigned indie build (no paid Apple Developer notarization):
 ## Highlights in v1.0.0
 
 - **Minimalist First-Run Onboarding:** Automatic hardware & tool detection (`CrossOver`, `IINA`, `Spotify`, native macOS games, and retro emulators), optional streaming tile pinning, optional API keys, and a controls cheat sheet.
+- **Per-Game Resolution Override & Retina Mode:** Force preset or custom resolutions (`1280×720` → `3840×2160` + `Custom…`), display modes (`Fullscreen` / `Borderless` / `Windowed`), and extra launch arguments for CrossOver games — including automatic Unreal Engine `GameUserSettings.ini` syncing (fixes Hogwarts Legacy & UE4/UE5 resolution locks) and a bottle-level **High Resolution Mode (Retina)** toggle.
 - **Unified Console Hub:** CrossOver Steam games, native macOS games, retro ROMs (`Dolphin`, `PCSX2`, `PPSSPP`, `Ryujinx`, `RetroArch`), local movies (`IINA`), streaming services (`YouTube TV`, `Netflix`, `Disney+`), and native `Spotify` mini-player.
 - **Live State Engine & Smart Guards:**
   - Live Steam download/update progress bars and safe `Open Steam` routing.

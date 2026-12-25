@@ -40,7 +40,13 @@ pub fn stop(app: &Path, b: &Path) -> Result<(), String> {
         Err("Could not stop bottle".into())
     }
 }
-fn command(app: &Path, name: &str, id: &str, env: Settings) -> Result<Command, String> {
+fn command(
+    app: &Path,
+    name: &str,
+    id: &str,
+    env: Settings,
+    extra_args: &[String],
+) -> Result<Command, String> {
     if id.parse::<u32>().is_err() {
         return Err("Invalid Steam ID".into());
     }
@@ -72,6 +78,7 @@ fn command(app: &Path, name: &str, id: &str, env: Settings) -> Result<Command, S
         "-applaunch",
         id,
     ])
+    .args(extra_args)
     .envs(env)
     .stdin(Stdio::null());
     Ok(cmd)
@@ -95,9 +102,15 @@ pub async fn open_steam(app: &Path, name: &str) -> Result<(), String> {
         }
     }
 }
-pub async fn launch(app: &Path, name: &str, id: &str, env: Settings) -> Result<(), String> {
+pub async fn launch(
+    app: &Path,
+    name: &str,
+    id: &str,
+    env: Settings,
+    extra_args: &[String],
+) -> Result<(), String> {
     bottle(name)?;
-    let mut child = tokio::process::Command::from(command(app, name, id, env)?)
+    let mut child = tokio::process::Command::from(command(app, name, id, env, extra_args)?)
         .spawn()
         .map_err(|e| e.to_string())?;
     match tokio::time::timeout(Duration::from_millis(750), child.wait()).await {
@@ -123,6 +136,7 @@ mod tests {
             "Game Space",
             "42",
             [(key.into(), "test".into())].into(),
+            &["-ResX=1920".into(), "-ResY=1080".into()],
         )
         .unwrap();
         assert_eq!(
@@ -135,7 +149,9 @@ mod tests {
                 "--",
                 "-silent",
                 "-applaunch",
-                "42"
+                "42",
+                "-ResX=1920",
+                "-ResY=1080"
             ]
         );
         assert!(cmd
@@ -146,7 +162,8 @@ mod tests {
             Path::new("/"),
             "Steam",
             "42",
-            [("WINEPREFIX".into(), "/tmp".into())].into()
+            [("WINEPREFIX".into(), "/tmp".into())].into(),
+            &[]
         )
         .is_err())
     }

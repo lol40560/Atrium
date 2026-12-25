@@ -10,6 +10,7 @@ import type {
   EmulatorOverride,
   Env,
   HubItem,
+  ResolutionOverride,
   RomFolderConfig,
   StreamMode,
   WorkAppRule,
@@ -40,6 +41,7 @@ type Prefs = {
   pins: Record<string, boolean>;
   recent: Record<string, number>;
   overrides: Record<string, Env>;
+  resolutions: Record<string, ResolutionOverride>;
   preview: Env;
   sites: Record<string, CustomSite[]>;
   modes: Record<string, StreamMode>;
@@ -79,6 +81,7 @@ export const usePrefs = create<Prefs>()(
       pins: {},
       recent: {},
       overrides: {},
+      resolutions: {},
       preview: {},
       sites: {},
       modes: {},

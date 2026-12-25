@@ -10,7 +10,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { X, Search, ArrowUpRight, FolderOpen, Plus, Copy, Check, RotateCcw } from "lucide-react";
 import { useHardwareProfile } from "./Compat";
-import { type HubItem, type Env, type CompatibilityReport, sync, label } from "./library";
+import { type HubItem, type Env, type CompatibilityReport, type ResolutionOverride, sync, label } from "./library";
 import { forced, message, set, usePrefs } from "./runtime";
 type Shared = { close: () => void; mock: boolean; refresh: () => void };
 export function Modal({
@@ -377,6 +377,22 @@ export function Settings({
     </>
   );
 }
+const RES_PRESETS: { value: string; label: string; w?: number; h?: number }[] = [
+  { value: "default", label: "Game Default" },
+  { value: "1280x720", label: "1280×720 (720p)", w: 1280, h: 720 },
+  { value: "1600x900", label: "1600×900 (900p)", w: 1600, h: 900 },
+  { value: "1920x1080", label: "1920×1080 (1080p)", w: 1920, h: 1080 },
+  { value: "1920x1200", label: "1920×1200 (16:10)", w: 1920, h: 1200 },
+  { value: "2560x1440", label: "2560×1440 (1440p)", w: 2560, h: 1440 },
+  { value: "2560x1600", label: "2560×1600 (16:10)", w: 2560, h: 1600 },
+  { value: "3840x2160", label: "3840×2160 (4K)", w: 3840, h: 2160 },
+  { value: "custom", label: "Custom…" },
+];
+function presetKeyFor(res?: ResolutionOverride): string {
+  if (!res?.width || !res?.height) return "default";
+  const match = RES_PRESETS.find((r) => r.w === res.width && r.h === res.height);
+  return match ? match.value : "custom";
+}
 export function BottleSettingsDrawer({
   game,
   mock,
@@ -389,10 +405,26 @@ export function BottleSettingsDrawer({
     cx = game.crossoverMeta,
     name = cx?.bottleName,
     custom = p.custom;
+  const savedRes = p.resolutions[scope] || {};
+  const [resPreset, setResPreset] = useState(() => presetKeyFor(savedRes));
+  const [customW, setCustomW] = useState(savedRes.width ? String(savedRes.width) : "1920");
+  const [customH, setCustomH] = useState(savedRes.height ? String(savedRes.height) : "1080");
+  const [windowMode, setWindowMode] = useState<
+    "default" | "fullscreen" | "borderless" | "windowed"
+  >(savedRes.windowMode || "default");
+  const [extraArgs, setExtraArgs] = useState(savedRes.extraArgs || "");
   const [s, update] = useState<Env>(game.settings || {}),
     [error, fail] = useState(""),
     [busy, lock] = useState(false),
     [confirm, ask] = useState(false);
+  const retinaQuery = useQuery({
+    queryKey: ["retina", name, mock],
+    enabled: !!cx && !mock && isTauri(),
+    queryFn: () => invoke<boolean>("get_retina_mode", { name }),
+    retry: false,
+  });
+  const [retinaDraft, setRetinaDraft] = useState<boolean | null>(null);
+  const retinaOn = retinaDraft ?? retinaQuery.data ?? false;
   const [text, edit] = useState(
     Object.entries(p.overrides[scope] || {})
       .map(([k, v]) => k + "=" + v)
@@ -429,10 +461,43 @@ export function BottleSettingsDrawer({
       const patch = Object.fromEntries(
         Object.entries(s).filter(([k, v]) => v !== game.settings?.[k]),
       );
+      let nextRes: ResolutionOverride = {
+        windowMode: windowMode !== "default" ? windowMode : undefined,
+        extraArgs: extraArgs.trim() || undefined,
+      };
+      if (resPreset === "custom") {
+        const w = Number(customW);
+        const h = Number(customH);
+        if (
+          !Number.isInteger(w) ||
+          !Number.isInteger(h) ||
+          w < 640 ||
+          w > 7680 ||
+          h < 480 ||
+          h > 4320
+        ) {
+          throw Error("Custom resolution must be between 640×480 and 7680×4320.");
+        }
+        nextRes.width = w;
+        nextRes.height = h;
+      } else if (resPreset !== "default") {
+        const preset = RES_PRESETS.find((r) => r.value === resPreset);
+        if (preset?.w && preset?.h) {
+          nextRes.width = preset.w;
+          nextRes.height = preset.h;
+        }
+      }
       if (mock) set({ preview: s });
       else if (Object.keys(patch).length)
         await invoke("save_settings", { name, custom, patch });
-      set({ overrides: { ...p.overrides, [scope]: env } });
+      if (!mock && name && retinaDraft !== null && retinaDraft !== retinaQuery.data) {
+        await invoke("set_retina_mode", { name, custom, enabled: retinaDraft });
+        void retinaQuery.refetch();
+      }
+      set({
+        overrides: { ...p.overrides, [scope]: env },
+        resolutions: { ...p.resolutions, [scope]: nextRes },
+      });
       refresh();
       close();
     });
@@ -506,7 +571,89 @@ export function BottleSettingsDrawer({
         </button>
         {cx && (
           <>
+            <h3>Display &amp; Resolution</h3>
+            <label className="row">
+              Resolution
+              <select
+                value={resPreset}
+                onChange={(e) => setResPreset(e.target.value)}
+              >
+                {RES_PRESETS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {resPreset === "custom" && (
+              <div className="resCustomRow">
+                <input
+                  type="number"
+                  aria-label="Width"
+                  min={640}
+                  max={7680}
+                  value={customW}
+                  onChange={(e) => setCustomW(e.target.value)}
+                  placeholder="1920"
+                />
+                <span>×</span>
+                <input
+                  type="number"
+                  aria-label="Height"
+                  min={480}
+                  max={4320}
+                  value={customH}
+                  onChange={(e) => setCustomH(e.target.value)}
+                  placeholder="1080"
+                />
+              </div>
+            )}
+            <label className="row">
+              Display Mode
+              <select
+                value={windowMode}
+                onChange={(e) =>
+                  setWindowMode(
+                    e.target.value as
+                      | "default"
+                      | "fullscreen"
+                      | "borderless"
+                      | "windowed",
+                  )
+                }
+              >
+                <option value="default">Game Default</option>
+                <option value="fullscreen">Fullscreen</option>
+                <option value="borderless">Borderless Window</option>
+                <option value="windowed">Windowed</option>
+              </select>
+            </label>
+            <label>
+              Extra launch arguments
+              <input
+                value={extraArgs}
+                onChange={(e) => setExtraArgs(e.target.value)}
+                placeholder="-dx11"
+              />
+            </label>
+            <p>
+              Applies engine launch flags and updates Unreal Engine{" "}
+              <code>GameUserSettings.ini</code> automatically (fixes Hogwarts
+              Legacy &amp; UE4/UE5 resolution locks).
+            </p>
             <h3>Bottle settings</h3>
+            <label className="row">
+              High Resolution Mode (Retina)
+              <input
+                type="checkbox"
+                checked={retinaOn}
+                onChange={(e) => setRetinaDraft(e.target.checked)}
+              />
+            </label>
+            <p>
+              Unlocks native 1080p/1440p+ on MacBook Retina screens instead of
+              capping at scaled logical points.
+            </p>
             <label className="row">
               Graphics Backend
               <select

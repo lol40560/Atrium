@@ -123,6 +123,7 @@ async fn launch(
     id: String,
     custom: String,
     env: Settings,
+    resolution: Option<crossover::resolution::ResolutionConfig>,
     rom_override: Option<emulators::RomLaunchOverride>,
     emulator_overrides: Option<HashMap<String, emulators::presets::EmulatorOverride>>,
     custom_emulators: Option<Vec<emulators::presets::CustomEmulatorPreset>>,
@@ -188,7 +189,30 @@ async fn launch(
     }
     let is_crossover = args.is_some();
     let result = if let Some((ref app, ref name, ref app_id)) = args {
-        launcher::launch(app, name, app_id, env).await
+        let extra_args = if let Some(ref res_cfg) = resolution {
+            let install_dir = PathBuf::from(cx["installDir"].as_str().unwrap_or(""));
+            let title = item["title"].as_str().unwrap_or("").to_owned();
+            let b_path = bottle(name)?;
+            let cfg_clone = res_cfg.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let engine = crossover::resolution::detect_game_engine(&install_dir);
+                let built = crossover::resolution::resolution_launch_args(engine, &cfg_clone)?;
+                if engine == crossover::resolution::GameEngine::Unreal {
+                    let _ = crossover::resolution::apply_unreal_ini_override(
+                        &b_path,
+                        &title,
+                        &install_dir,
+                        &cfg_clone,
+                    );
+                }
+                Ok::<Vec<String>, String>(built)
+            })
+            .await
+            .map_err(|e| e.to_string())??
+        } else {
+            vec![]
+        };
+        launcher::launch(app, name, app_id, env, &extra_args).await
     } else if let Some(steam_id) = item["nativeMeta"]["steamAppId"].as_str() {
         steam::library::launch_native(steam_id).await
     } else {
@@ -265,6 +289,37 @@ async fn kill_bottle(name: String, custom: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || launcher::stop(&locate(&custom)?, &bottle(&name)?))
         .await
         .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn get_retina_mode(name: String) -> Result<bool, String> {
+    let b = bottle(&name)?;
+    tauri::async_runtime::spawn_blocking(move || crossover::resolution::read_retina_mode(&b))
+        .await
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn set_retina_mode(
+    state: State<'_, Runtime>,
+    name: String,
+    custom: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let b = bottle(&name)?;
+    let app = locate(&custom)?;
+    let pending = state.launches.clone();
+    let prefix = format!("cx:{name}:");
+    tauri::async_runtime::spawn_blocking(move || {
+        let launches = pending.lock().unwrap();
+        let busy = launches
+            .iter()
+            .any(|(id, t)| id.starts_with(&prefix) && *t > Instant::now());
+        if busy || launcher::running(&app, &b).unwrap_or(false) {
+            return Err("Stop the bottle before changing High Resolution (Retina) mode.".into());
+        }
+        crossover::resolution::set_retina_mode(&app, &name, enabled)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 async fn bottle_status(name: String, custom: String) -> Result<bool, String> {
@@ -383,6 +438,8 @@ fn main() {
                 bottle_status,
                 kill_bottle,
                 save_settings,
+                get_retina_mode,
+                set_retina_mode,
                 steam::artwork::cached_scenes,
                 steam::artwork::artwork
             ];

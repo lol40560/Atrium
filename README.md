@@ -24,6 +24,7 @@ Atrium is currently distributed as an **unsigned indie build** (no paid Apple De
 ## Features (v1.0)
 
 - **Games Hub:** CrossOver Steam bottles (with external SSD `dosdevices` resolution), native macOS Steam & `.app` games, and retro emulator ROMs (`Dolphin`, `PCSX2`, `PPSSPP`, `Ryujinx`, `RetroArch`, and custom presets).
+- **Per-Game Resolution & Retina Mode:** Preset/custom resolution, display mode (`Fullscreen` / `Borderless` / `Windowed`), extra launch args, automatic Unreal Engine `GameUserSettings.ini` patching (fixes Hogwarts Legacy & UE4/UE5 resolution locks), and bottle-level **High Resolution Mode (Retina)** toggle.
 - **Live State Engine & Smart Guards:**
   - Live Steam download/update progress bars (`Downloading`, `Installing`, `Update Paused`, `Update Required`) via lightweight `appmanifest_*.acf` polling.
   - Zero-API-key Steam playtime & `LastPlayed` sync directly from local `loginusers.vdf` and `localconfig.vdf`.

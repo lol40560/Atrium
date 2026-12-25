@@ -821,6 +821,7 @@ function App({ reduce }: { reduce: boolean }) {
           id: g.id,
           custom: p.custom,
           env: p.overrides[id] || {},
+          resolution: g.crossoverMeta ? p.resolutions[id] || null : null,
           romOverride: g.kind === "emulator_rom" ? p.romOverrides[id] : undefined,
           emulatorOverrides:
             g.kind === "emulator_rom" ? p.emulatorOverrides : undefined,
