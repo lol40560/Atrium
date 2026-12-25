@@ -65,7 +65,8 @@ import {
 import { type HubItem, type Library, samples, sync, label } from "./library";
 import { forced, usePrefs, set, tick, message, useArt } from "./runtime";
 import { useT } from "./i18n";
-import { Modal, Settings, BottleSettingsDrawer, Palette } from "./Panels";
+import { Modal, Settings, BottleSettingsDrawer, Palette, type DetailTab } from "./Panels";
+import { OverlayApp } from "./Overlay";
 import {
   BrandScene,
   launchStream,
@@ -289,6 +290,11 @@ function App({ reduce }: { reduce: boolean }) {
   const { t } = useT();
   const [ring, highlight] = useState(""),
     [launches, launch] = useState<string[]>([]);
+  const [detailTab, setDetailTab] = useState<DetailTab>("overview");
+  function openDetail(nextTab: DetailTab = "overview") {
+    setDetailTab(nextTab);
+    open("detail");
+  }
   const { scrollY } = useScroll();
   const y = useTransform(scrollY, [0, 650], [0, -64]);
   const opacity = useTransform(scrollY, [0, 550], [1, 0.18]);
@@ -389,6 +395,12 @@ function App({ reduce }: { reduce: boolean }) {
       onboardingOpen,
     tell,
   );
+  useEffect(() => {
+    if (mock || !isTauri()) return;
+    void invoke("set_overlay_hotkey", {
+      hotkey: p.overlayHotkey || "Cmd+Shift+G",
+    }).catch(() => {});
+  }, [mock, p.overlayHotkey]);
   useEffect(() => {
     if (!activeSessions.some((s) => s.phase === "running")) return;
     const id = window.setInterval(
@@ -1068,6 +1080,34 @@ function App({ reduce }: { reduce: boolean }) {
       ]?.focus();
       return;
     }
+    if (document.activeElement?.closest("header")) {
+      const headerButtons = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          "header nav button:enabled, header .status button:enabled",
+        ),
+      );
+      const curIdx = headerButtons.indexOf(
+        document.activeElement as HTMLButtonElement,
+      );
+      if (key === "ArrowLeft" || key === "ArrowRight") {
+        headerButtons[
+          (curIdx + (key === "ArrowRight" ? 1 : -1) + headerButtons.length) %
+            headerButtons.length
+        ]?.focus();
+        return;
+      }
+      if (key === "Enter") {
+        headerButtons[curIdx]?.click();
+        return;
+      }
+      if (key === "ArrowDown" || key === "Escape") {
+        (
+          document.querySelector<HTMLButtonElement>(".card.chosen") ||
+          document.querySelector<HTMLButtonElement>(".card")
+        )?.focus();
+        return;
+      }
+    }
     if (key === "Escape") {
       switchTab("Home");
       return;
@@ -1102,7 +1142,14 @@ function App({ reduce }: { reduce: boolean }) {
     if (key === "ArrowUp" || key === "ArrowDown") {
       const target = rows[row];
       if (target === undefined) {
-        if (row < 0) window.scrollTo(0, 0);
+        if (row < 0) {
+          window.scrollTo(0, 0);
+          document
+            .querySelector<HTMLButtonElement>(
+              'header nav button[aria-current="page"], header nav button',
+            )
+            ?.focus();
+        }
         return;
       }
       let distance = Infinity;
@@ -1213,7 +1260,9 @@ function App({ reduce }: { reduce: boolean }) {
               ? "prev"
               : g.buttons[5]?.pressed
                 ? "next"
-                : g.buttons[9]?.pressed
+                : g.buttons[8]?.pressed
+                  ? "control_center"
+                  : g.buttons[9]?.pressed
                   ? "settings"
                   : g.buttons[3]?.pressed
                     ? "search"
@@ -1235,7 +1284,22 @@ function App({ reduce }: { reduce: boolean }) {
       if (k && k !== last) {
         navigate();
         if (k === "prev" || k === "next") {
-          if (!document.querySelector("dialog")) {
+          const dlg = document.querySelector("dialog");
+          if (dlg) {
+            const dTabs = Array.from(
+              dlg.querySelectorAll<HTMLButtonElement>(
+                '[role="tab"][data-detail-tab]',
+              ),
+            );
+            if (dTabs.length > 1) {
+              const idx = dTabs.findIndex(
+                (t) => t.getAttribute("aria-selected") === "true",
+              );
+              dTabs[
+                (idx + (k === "prev" ? dTabs.length - 1 : 1)) % dTabs.length
+              ]?.click();
+            }
+          } else {
             const tabs = Array.from(
               document.querySelectorAll<HTMLButtonElement>("nav button"),
             );
@@ -1245,6 +1309,8 @@ function App({ reduce }: { reduce: boolean }) {
                 3
             ]?.click();
           }
+        } else if (k === "control_center") {
+          open((old) => (old === "Control Center" ? null : "Control Center"));
         } else if (k === "detail") {
           (
             document.querySelector<HTMLButtonElement>(
@@ -1378,7 +1444,7 @@ function App({ reduce }: { reduce: boolean }) {
           highlight(slot);
           focus(g);
           if (tab === "Games" || gallery || g.movieMeta) {
-            open("detail");
+            openDetail("overview");
             return;
           }
           // Mouse / trackpad clicks select into the Hero stage without launching.
@@ -1508,7 +1574,7 @@ function App({ reduce }: { reduce: boolean }) {
           aria-label={"Settings for " + g.title}
           onClick={() => {
             focus(g);
-            open("detail");
+            openDetail("overview");
           }}
         >
           <SlidersHorizontal size={16} />
@@ -1540,6 +1606,11 @@ function App({ reduce }: { reduce: boolean }) {
             Atrium
           </div>
           <nav>
+            {pad && (
+              <span className="padHintPill" aria-hidden="true">
+                L1
+              </span>
+            )}
             {(
               [
                 ["Home", t("nav.home")],
@@ -1563,6 +1634,11 @@ function App({ reduce }: { reduce: boolean }) {
                 {tabLabel}
               </button>
             ))}
+            {pad && (
+              <span className="padHintPill" aria-hidden="true">
+                R1
+              </span>
+            )}
           </nav>
           <div className="status">
             <AnimatePresence initial={false}>
@@ -1779,7 +1855,7 @@ function App({ reduce }: { reduce: boolean }) {
                             </span>
                             <button
                               className="glass"
-                              onClick={() => open("detail")}
+                              onClick={() => openDetail("overview")}
                             >
                               Relocate…
                             </button>
@@ -1854,7 +1930,9 @@ function App({ reduce }: { reduce: boolean }) {
                               ? "Launch settings for " + game.title
                               : undefined
                           }
-                          onClick={() => open("detail")}
+                          onClick={() =>
+                            openDetail(game.crossoverMeta ? "engine" : "overview")
+                          }
                         >
                           <span className="truncate">{technical}</span>
                           {movie ? (
@@ -1866,7 +1944,7 @@ function App({ reduce }: { reduce: boolean }) {
                         {heroCompat && heroCompat.tier !== "blocked" && (
                           <CompatHeroPill
                             report={heroCompat}
-                            onClick={() => open("detail")}
+                            onClick={() => openDetail("compat")}
                           />
                         )}
                         <AnimatePresence initial={false}>
@@ -2625,15 +2703,21 @@ function App({ reduce }: { reduce: boolean }) {
                 exit={reduce ? undefined : { opacity: 0, x: -8 }}
                 transition={{ duration: 0.18, ease: EASE }}
               >
-            {panel === "detail" && game && (
-              <button
-                className="wide"
-                onClick={() => open("Customize Artwork…")}
-              >
-                Customize Artwork…
-              </button>
-            )}
-            {panel === "detail" && game && appId && variants.length > 1 && (
+            {panel === "detail" &&
+              game &&
+              (movie || stream || game.id === "web:spotify") && (
+                <button
+                  className="wide"
+                  onClick={() => open("Customize Artwork…")}
+                >
+                  Customize Artwork…
+                </button>
+              )}
+            {panel === "detail" &&
+              game &&
+              (movie || stream || game.id === "web:spotify") &&
+              appId &&
+              variants.length > 1 && (
               <label>
                 Launch with
                 <select
@@ -2734,6 +2818,8 @@ function App({ reduce }: { reduce: boolean }) {
                 scope={scope(game.id)}
                 compatSummary={compatSummaries[game.id]}
                 refresh={shared.refresh}
+                initialTab={detailTab === "compat" ? "compat" : "overview"}
+                onCustomizeArt={() => open("Customize Artwork…")}
                 onPlay={() => void play(game)}
               />
             ) : (
@@ -2744,6 +2830,39 @@ function App({ reduce }: { reduce: boolean }) {
                   game={game}
                   scope={scope(game.id)}
                   compatSummary={compatSummaries[game.id]}
+                  initialTab={detailTab}
+                  onTabChange={setDetailTab}
+                  onCustomizeArt={() => open("Customize Artwork…")}
+                  variantSelector={
+                    appId && variants.length > 1 ? (
+                      <label>
+                        Launch with
+                        <select
+                          value={game.id}
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            set({
+                              preferred: { ...p.preferred, [scope(appId)]: id },
+                            });
+                            highlight("");
+                            select(id);
+                          }}
+                        >
+                          {variants.map((v) => (
+                            <option
+                              disabled={!!v.offlineDrive}
+                              key={v.id}
+                              value={v.id}
+                            >
+                              {v.nativeMeta
+                                ? "Steam · macOS"
+                                : "CrossOver · " + v.crossoverMeta?.bottleName}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : undefined
+                  }
                   onPlay={() => void play(game)}
                 />
               )
@@ -2791,6 +2910,15 @@ function Root() {
   const system = useReducedMotion(),
     pref = usePrefs((p) => p.reduce);
   const reduce = !!system || pref;
+  const isOverlay =
+    new URLSearchParams(window.location.search).get("overlay") === "1";
+  if (isOverlay) {
+    return (
+      <MotionConfig reducedMotion={reduce ? "always" : "never"}>
+        <OverlayApp />
+      </MotionConfig>
+    );
+  }
   return (
     <MotionConfig reducedMotion={reduce ? "always" : "never"}>
       <div data-reduce={reduce}>

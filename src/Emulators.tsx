@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { FolderOpen, FolderPlus, Pin, Play, Plus, Trash2, X } from "lucide-react";
-import { Collapsible, EASE, SmoothCollapse } from "./Motion";
+import { Collapsible, EASE, SmoothCollapse, SPRING_PILL } from "./Motion";
 import { CompatSection } from "./Compat";
 import {
   formatBytes,
@@ -535,6 +535,8 @@ export function EmulatorDetailDrawer({
   compatSummary,
   refresh,
   onPlay,
+  initialTab = "overview",
+  onCustomizeArt,
 }: {
   game: RomItem;
   mock: boolean;
@@ -543,6 +545,8 @@ export function EmulatorDetailDrawer({
   compatSummary?: CompatibilityReport;
   refresh: () => void;
   onPlay?: () => void;
+  initialTab?: "overview" | "compat";
+  onCustomizeArt?: () => void;
 }) {
   const p = usePrefs();
   const { t } = useT();
@@ -552,6 +556,7 @@ export function EmulatorDetailDrawer({
   const ov = p.romOverrides[scope] || {};
   const currentEmu = ov.emulatorId || game.emulatorMeta.emulatorId;
   const currentCore = ov.corePath ?? game.emulatorMeta.corePath ?? "";
+  const [activeTab, setActiveTab] = useState<"overview" | "compat">(initialTab);
   const [error, setError] = useState("");
   const [uninstallConfirm, setUninstallConfirm] = useState(false);
   const [uninstallBusy, setUninstallBusy] = useState(false);
@@ -586,6 +591,40 @@ export function EmulatorDetailDrawer({
           </span>
         )}
       </div>
+      <div className="drawerTabs" role="tablist" aria-label="ROM details sections">
+        {(["overview", "compat"] as const).map((tabId) => (
+          <button
+            key={tabId}
+            role="tab"
+            data-detail-tab={tabId}
+            aria-selected={activeTab === tabId}
+            onClick={() => setActiveTab(tabId)}
+          >
+            {activeTab === tabId && (
+              <motion.span
+                className="drawerTabPill"
+                layoutId="emu-drawer-tab"
+                transition={SPRING_PILL}
+                aria-hidden="true"
+              />
+            )}
+            <span>
+              {tabId === "overview"
+                ? t("drawer.tabOverview")
+                : t("drawer.tabCompat")}
+            </span>
+          </button>
+        ))}
+      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        {activeTab === "overview" ? (
+          <motion.div
+            key="emu-overview"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: EASE }}
+          >
       {game.subtitle && <p>{game.subtitle}</p>}
       {onPlay && (
         <button
@@ -594,7 +633,7 @@ export function EmulatorDetailDrawer({
           onClick={onPlay}
         >
           <Play size={16} fill="currentColor" />
-          Play
+          {t("hero.play")}
         </button>
       )}
       <button
@@ -602,8 +641,13 @@ export function EmulatorDetailDrawer({
         onClick={() => set({ pins: { ...p.pins, [scope]: !game.pinned } })}
       >
         <Pin size={16} />
-        {game.pinned ? "Unpin from Home" : "Pin to Home"}
+        {game.pinned ? t("drawer.unpinHome") : t("drawer.pinHome")}
       </button>
+      {onCustomizeArt && (
+        <button className="wide" onClick={onCustomizeArt}>
+          Customize Artwork…
+        </button>
+      )}
       <h3>Emulator &amp; Core</h3>
       <label className="row">
         Emulator
@@ -712,6 +756,15 @@ export function EmulatorDetailDrawer({
       {uninstallMsg && <p role="status">{uninstallMsg}</p>}
       <p className="romFolderPath mt-4">{game.emulatorMeta.romPath}</p>
       {error && <p role="alert">{error}</p>}
+          </motion.div>
+        ) : (
+          <motion.div
+            key="emu-compat"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: EASE }}
+          >
       <CompatSection
         item={game}
         mock={mock}
@@ -719,6 +772,9 @@ export function EmulatorDetailDrawer({
         summary={compatSummary}
         refresh={refresh}
       />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

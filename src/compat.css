@@ -397,3 +397,57 @@
   margin-top: 0 !important;
   color: #f3c1bd;
 }
+
+.drawerTabs {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin: 14px 0 18px;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(24px);
+}
+.drawerTabs button {
+  position: relative;
+  z-index: 0;
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 560;
+  color: #b7c0ce;
+  white-space: nowrap;
+  border-radius: 26px;
+}
+.drawerTabs button:hover:enabled {
+  background: transparent;
+  color: #f5f7fa;
+}
+.drawerTabs button[aria-selected="true"] {
+  color: #08090c;
+}
+.drawerTabPill {
+  position: absolute;
+  inset: 0;
+  border-radius: 26px;
+  background: #f5f7fa;
+  z-index: -1;
+  pointer-events: none;
+}
+.drawerTabDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f5f7fa;
+  box-shadow: 0 0 6px rgba(245, 247, 250, 0.8);
+  flex: none;
+}
+.drawerTabs button[aria-selected="true"] .drawerTabDot {
+  background: #08090c;
+  box-shadow: none;
+}

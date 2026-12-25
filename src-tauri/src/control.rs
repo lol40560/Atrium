@@ -163,6 +163,7 @@ struct Awake {
     hidden_count: usize,
     quit_requested_count: usize,
     auto_restore: bool,
+    entered_fullscreen: bool,
 }
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -201,18 +202,22 @@ fn change(
     rules: Vec<WorkAppRule>,
     auto_restore: bool,
     extra_protected: Vec<String>,
-) -> Result<ConsoleModeStatus, String> {
+    entered_fullscreen: bool,
+) -> Result<(ConsoleModeStatus, bool), String> {
     let mut active = CONSOLE.lock().unwrap();
     if enabled {
         if let Some(session) = active.as_mut() {
             session.off = off;
             session.auto_restore = auto_restore;
-            return Ok(ConsoleModeStatus {
-                enabled: true,
-                hidden_count: session.hidden_count,
-                quit_requested_count: session.quit_requested_count,
-                ..Default::default()
-            });
+            return Ok((
+                ConsoleModeStatus {
+                    enabled: true,
+                    hidden_count: session.hidden_count,
+                    quit_requested_count: session.quit_requested_count,
+                    ..Default::default()
+                },
+                false,
+            ));
         }
         let child = Command::new("/usr/bin/caffeinate")
             .args(["-d", "-i", "-w", &std::process::id().to_string()])
@@ -225,39 +230,58 @@ fn change(
             hidden_count: summary.hidden_count,
             quit_requested_count: summary.quit_requested_count,
             auto_restore,
+            entered_fullscreen,
         });
         let shortcut_err = shortcut(&on).err();
-        return Ok(ConsoleModeStatus {
-            enabled: true,
-            hidden_count: summary.hidden_count,
-            quit_requested_count: summary.quit_requested_count,
-            warning: summary.warning.or(shortcut_err),
-            ..Default::default()
-        });
+        return Ok((
+            ConsoleModeStatus {
+                enabled: true,
+                hidden_count: summary.hidden_count,
+                quit_requested_count: summary.quit_requested_count,
+                warning: summary.warning.or(shortcut_err),
+                ..Default::default()
+            },
+            false,
+        ));
     } else if let Some(mut session) = active.take() {
         let _ = session.child.kill();
         let _ = session.child.wait();
         let effective_auto = auto_restore || session.auto_restore;
         let restored = workspace::apply_console_off(effective_auto);
         let shortcut_err = shortcut(&session.off).err();
-        return Ok(ConsoleModeStatus {
-            enabled: false,
-            restored_hidden_count: restored.restored_hidden_count,
-            quit_apps_to_restore: restored.quit_apps_to_restore,
-            warning: restored.warning.or(shortcut_err),
-            ..Default::default()
-        });
+        return Ok((
+            ConsoleModeStatus {
+                enabled: false,
+                restored_hidden_count: restored.restored_hidden_count,
+                quit_apps_to_restore: restored.quit_apps_to_restore,
+                warning: restored.warning.or(shortcut_err),
+                ..Default::default()
+            },
+            session.entered_fullscreen,
+        ));
     }
-    Ok(ConsoleModeStatus {
-        enabled: false,
-        ..Default::default()
-    })
+    Ok((
+        ConsoleModeStatus {
+            enabled: false,
+            ..Default::default()
+        },
+        false,
+    ))
 }
 pub fn exit() {
-    let _ = change(false, String::new(), String::new(), vec![], false, vec![]);
+    let _ = change(
+        false,
+        String::new(),
+        String::new(),
+        vec![],
+        false,
+        vec![],
+        false,
+    );
 }
 #[tauri::command]
 pub async fn console_mode(
+    window: tauri::WebviewWindow,
     enabled: Option<bool>,
     on: Option<String>,
     off: Option<String>,
@@ -265,7 +289,18 @@ pub async fn console_mode(
     auto_restore: Option<bool>,
     extra_protected: Option<Vec<String>>,
 ) -> Result<ConsoleModeStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let entered_fullscreen = if enabled == Some(true) {
+        let already = window.is_fullscreen().unwrap_or(false);
+        if !already {
+            let _ = window.set_fullscreen(true);
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    let (status, should_exit_fullscreen) = tauri::async_runtime::spawn_blocking(move || {
         if let Some(enabled) = enabled {
             return change(
                 enabled,
@@ -274,6 +309,7 @@ pub async fn console_mode(
                 rules.unwrap_or_default(),
                 auto_restore.unwrap_or(false),
                 extra_protected.unwrap_or_default(),
+                entered_fullscreen,
             );
         }
         let mut guard = CONSOLE.lock().unwrap();
@@ -282,18 +318,25 @@ pub async fn console_mode(
                 *guard = None
             }
         }
-        Ok(match guard.as_ref() {
-            Some(s) => ConsoleModeStatus {
-                enabled: true,
-                hidden_count: s.hidden_count,
-                quit_requested_count: s.quit_requested_count,
-                ..Default::default()
+        Ok((
+            match guard.as_ref() {
+                Some(s) => ConsoleModeStatus {
+                    enabled: true,
+                    hidden_count: s.hidden_count,
+                    quit_requested_count: s.quit_requested_count,
+                    ..Default::default()
+                },
+                None => ConsoleModeStatus::default(),
             },
-            None => ConsoleModeStatus::default(),
-        })
+            false,
+        ))
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    if should_exit_fullscreen && window.is_fullscreen().unwrap_or(false) {
+        let _ = window.set_fullscreen(false);
+    }
+    Ok(status)
 }
 #[cfg(test)]
 mod tests {
@@ -320,7 +363,16 @@ mod tests {
         let rows = devices(None).unwrap();
         assert!(rows.iter().any(|d| d["active"] == true));
         println!("{} audio outputs", rows.len());
-        change(true, String::new(), String::new(), vec![], false, vec![]).unwrap();
+        change(
+            true,
+            String::new(),
+            String::new(),
+            vec![],
+            false,
+            vec![],
+            false,
+        )
+        .unwrap();
         let pid = CONSOLE
             .lock()
             .unwrap()

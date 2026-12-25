@@ -1,3 +1,4 @@
+pub mod ipc;
 pub mod online;
 mod scanner;
 pub mod subtitles;
@@ -206,6 +207,7 @@ fn arguments(movie: &Path, subtitle: Option<&Path>) -> Vec<String> {
 }
 #[tauri::command]
 pub async fn play_movie(
+    app_handle: tauri::AppHandle,
     window: tauri::WebviewWindow,
     catalog: tauri::State<'_, Catalog>,
     id: String,
@@ -214,7 +216,8 @@ pub async fn play_movie(
     embedded_sid: Option<u32>,
     config: Option<String>,
 ) -> Result<()> {
-    let item = catalog.get(&id)?.movie_meta;
+    let record = catalog.get(&id)?;
+    let item = record.movie_meta.clone();
     if item.downloading {
         return Err("This movie is still downloading.".into());
     }
@@ -228,6 +231,12 @@ pub async fn play_movie(
         }
     }
     let mut args = arguments(&item.file_path, subtitle.as_deref());
+    let sock_stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let socket_path = PathBuf::from(format!("/tmp/atrium-mpv-{sock_stamp}.sock"));
+    args.insert(0, format!("--mpv-input-ipc-server={}", socket_path.display()));
     if let Some(sid) = embedded_sid.filter(|&n| n > 0) {
         args.insert(0, format!("--mpv-sid={sid}"));
     }
@@ -244,12 +253,24 @@ pub async fn play_movie(
         .stdin(Stdio::null())
         .spawn()
         .map_err(|e| e.to_string())?;
+    let ipc_info = ipc::ActiveMediaInfo {
+        id: id.clone(),
+        title: record.title.clone(),
+        year: item.year.clone(),
+        overview: None,
+        runtime_minutes: None,
+        socket_path: socket_path.clone(),
+        subtitle_paths: item.subtitle_paths.clone(),
+        languages: item.languages.clone(),
+    };
+    ipc::spawn_mpv_watcher(app_handle.clone(), ipc_info);
     let full = window.is_fullscreen().unwrap_or(false);
     let movie_id = id;
     let file_path = item.file_path;
     // Keep the console Space alive. The CLI follows IINA until the player exits.
     tauri::async_runtime::spawn(async move {
         let _ = child.wait().await;
+        ipc::cleanup_session(&app_handle, &socket_path);
         if full && !window.is_fullscreen().unwrap_or(false) {
             let _ = window.set_fullscreen(true);
         }

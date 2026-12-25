@@ -1,6 +1,6 @@
-# Atrium v1.2.0 — Release Notes
+# Atrium v1.3.0 — Release Notes
 
-**Atrium v1.2.0** adds **live `Playing` state & hover `Force Quit` controls**, **click-only card selection**, **first-run prerequisite assistance**, **safe Trash game uninstall**, **smart custom poster scaling**, and **9-language i18n support**.
+**Atrium v1.3.0** introduces **floating media & in-game overlays**, **categorized animated game detail tabs with smart deep-linking**, **full top-bar controller navigation**, and **automatic fullscreen in Console Mode**.
 
 > *Apple built it for work. We disagree.*
 
@@ -17,25 +17,21 @@
 
 ---
 
-## What's New in v1.2.0
+## What's New in v1.3.0
 
-- **Live `Playing` & `Installing` State + Hover/Focus `Force Quit`:**
-  - The Hero stage now replaces `Play` with a live **`● Playing`** pill (showing session elapsed minutes after 1 min) while a game is running — clicking it brings the game window back to the front.
-  - Hovering over (or focusing) the `Playing` pill smoothly reveals a compact **`Force Quit`** button, which opens a confirmation dialog warning that unsaved progress will be lost before terminating the game.
-  - Running games display a subtle **`● Playing`** badge on their library tiles.
-- **Click-Only Card Selection (Mouse / Trackpad):**
-  - Hovering over cards no longer switches the Hero backdrop or selected game view — clicking a card selects it cleanly (keyboard and gamepad navigation continue to focus normally).
-- **First-Run Setup & Prerequisite Assistant:**
-  - Automatically detects active installer/redistributable/EULA processes (`vc_redist`, `msiexec.exe`, `DXSETUP.exe`, `UE*PrereqSetup`, `.NET`, `Java`), pauses the 18s Steam attention warning, avoids trapping dialogs inside fullscreen Game Spaces, and brings the setup window to the front.
-  - New **Prerequisites & Runtimes** block in the Detail Drawer inspects `_CommonRedist`, bottle `system32` DLLs, macOS **Rosetta 2**, and **Java (Temurin)** with 1-click guided actions.
-- **Safe Game Uninstall (Move to Trash / Steam URI):**
-  - Uninstall CrossOver Steam games, macOS Steam games, standalone `.app` titles, or Retro ROMs right from the Detail Drawer.
-  - Strictly validates paths, blocks uninstall while a game/bottle is running, previews disk space to be freed, and moves files to **macOS Trash** (or opens Steam's native uninstall prompt) — never permanent `rm -rf`.
-- **Smart Custom Poster Scaling (`Auto` / `Fit` / `Fill`):**
-  - Automatically detects wide/landscape custom artwork placed in `2:3` poster slots (e.g., Ace Combat, Minecraft Dungeons II, Roblox) and renders a blurred ambient fill behind a padded `object-fit: contain` foreground so logos are never horizontally clipped.
-  - Added a per-item **Poster Scaling** toggle (`Auto` | `Fit` | `Fill`) in **Customize Artwork…**.
-- **Multi-Language Interface (9 Locales + Auto):**
-  - Supports **English**, **繁體中文**, **简体中文**, **日本語**, **한국어**, **Español**, **Français**, **Deutsch**, and **Português (Brasil)**, auto-detecting your macOS system language by default and switchable in **Settings** or Step 1 of **Onboarding**.
-- **macOS & UI Polish:**
-  - Suppressed Wine `winemenubuilder.exe` menu-stub creation (`WINEDLLOVERRIDES=winemenubuilder.exe=d` + `CX_SKIP_MENUS=1`) to stop macOS Privacy & Security notifications claiming *"Atrium.app was prevented from modifying apps on your Mac."*
-  - Strengthened the translucent obsidian header gradient and Games tab top padding so scrolled filter pills dissolve cleanly behind the navigation bar.
+- **Console Mode Auto-Fullscreen:**
+  - Turning on **Console Mode** now automatically enters macOS fullscreen on Atrium, and turning Console Mode off exits fullscreen only if Console Mode entered it (preserving your preference if you were already fullscreen).
+- **Media Pause Overlay & Quick Subtitle Switcher (IINA + YouTube TV):**
+  - Connects to IINA's mpv IPC socket (`--mpv-input-ipc-server`) to detect pauses with a 1.1s debounce — keeping quick seeks flicker-free.
+  - Displays a translucent obsidian **Pause Overlay** floating cleanly over fullscreen video (leaving IINA's bottom scrub bar clear) with title, year, progress bar, synopsis, **Quick Subtitle Switcher** (Off + embedded & sidecar tracks), **`Resume`**, and **`Back to Atrium`**.
+  - **YouTube TV** also displays a frosted pause pill with **`Resume`** and **`Back to Atrium`** when paused.
+- **In-Game Quick Overlay (`⌘⇧G`, Customizable):**
+  - Global macOS Carbon hotkey (**`⌘ + ⇧ + G`** by default, customizable in **Settings** or turned off) opens Atrium's floating right-side drawer over games without quitting.
+  - Includes **`Resume Game`**, **`Back to Atrium`**, **`Force Quit`** (with unsaved-progress confirmation), **System Volume slider**, **Audio Output switcher**, **Spotify mini-controls**, **1-click Screenshot** (`~/Pictures/Atrium/`), and connected **Controller Battery** badge.
+- **Categorized Game Detail Drawer Tabs & Smart Deep-Linking:**
+  - Organized into crisp animated top tabs with a sliding pill indicator: **`Overview`**, **`Display & Engine`** (CrossOver), and **`Compatibility`** (with a subtle indicator dot when optimizations are available).
+  - Clicking the Hero **`● Playable · Suggest DXMT ●`** badge opens directly to **`Compatibility`**; clicking the technical pill (`AUTO · MSYNC · STEAM`) opens directly to **`Display & Engine`**; clicking a game card opens **`Overview`**.
+  - Gamepad **`L1 / R1`** switches directly between drawer tabs.
+- **Full Controller Navigation for Top Bar:**
+  - Pressing **Up** past the top row of cards now moves focus cleanly into the top bar so Bluetooth controllers can operate **`Home / Games / Media`**, **`Console`**, **Control Center**, **Spotify**, **`⌘K` Search**, and **Settings**.
+  - Pressing **`Select / View`** toggles **Control Center** directly, and subtle monochrome **`L1` / `R1`** hints appear when a controller is connected.

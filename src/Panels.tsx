@@ -270,7 +270,7 @@ export function Settings({
     try {
       const report =
         mock || !isTauri()
-          ? `### Atrium Diagnostic Report\n- **Atrium:** v1.2.0\n- **Hardware:** ${hw?.summary || "Preview Mac"}\n- **Library:** ${counts?.crossoverGames || 0} CrossOver · ${counts?.nativeGames || 0} macOS Native · ${counts?.roms || 0} ROMs · ${counts?.movies || 0} Movies\n- **Flags:** Mock Library: Yes\n`
+          ? `### Atrium Diagnostic Report\n- **Atrium:** v1.3.0\n- **Hardware:** ${hw?.summary || "Preview Mac"}\n- **Library:** ${counts?.crossoverGames || 0} CrossOver · ${counts?.nativeGames || 0} macOS Native · ${counts?.roms || 0} ROMs · ${counts?.movies || 0} Movies\n- **Flags:** Mock Library: Yes\n`
           : await invoke<string>("diagnostic_report", {
               customCrossover: p.custom || null,
               customIina: p.iina || null,
@@ -353,6 +353,38 @@ export function Settings({
           onChange={(e) => set({ autoPauseSpotify: e.target.checked })}
         />
       </label>
+      <label className="row">
+        {t("overlay.hotkeyLabel")}
+        <select
+          aria-label={t("overlay.hotkeyLabel")}
+          value={p.overlayHotkey || "Cmd+Shift+G"}
+          onChange={(e) => {
+            const val = e.target.value;
+            set({ overlayHotkey: val });
+            if (!mock && isTauri()) {
+              void invoke("set_overlay_hotkey", { hotkey: val }).catch((err) =>
+                fail(message(err)),
+              );
+            }
+          }}
+        >
+          <option value="Cmd+Shift+G">⌘⇧G</option>
+          <option value="Opt+Space">⌥Space</option>
+          <option value="Cmd+Shift+O">⌘⇧O</option>
+          <option value="Ctrl+Shift+G">⌃⇧G</option>
+          <option value="F12">F12</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <p>{t("overlay.hotkeyHint")}</p>
+      {!mock && isTauri() && (
+        <button
+          className="wide"
+          onClick={() => void invoke("toggle_game_overlay")}
+        >
+          {t("overlay.testOverlay")}
+        </button>
+      )}
       <LivingSettings mock={mock} />
       <EmulatorSettings mock={mock} refresh={refresh} />
       <Collapsible title={t("settings.storageCache")}>
@@ -495,6 +527,8 @@ function presetKeyFor(res?: ResolutionOverride): string {
   const match = RES_PRESETS.find((r) => r.w === res.width && r.h === res.height);
   return match ? match.value : "custom";
 }
+export type DetailTab = "overview" | "engine" | "compat";
+
 export function BottleSettingsDrawer({
   game,
   mock,
@@ -503,17 +537,42 @@ export function BottleSettingsDrawer({
   scope,
   compatSummary,
   onPlay,
+  initialTab = "overview",
+  onTabChange,
+  onCustomizeArt,
+  variantSelector,
 }: Shared & {
   game: HubItem;
   scope: string;
   compatSummary?: CompatibilityReport;
   onPlay?: () => void;
+  initialTab?: DetailTab;
+  onTabChange?: (t: DetailTab) => void;
+  onCustomizeArt?: () => void;
+  variantSelector?: ReactNode;
 }) {
   const p = usePrefs(),
     { t } = useT(),
     cx = game.crossoverMeta,
     name = cx?.bottleName,
     custom = p.custom;
+  const availableTabs: DetailTab[] = cx
+    ? ["overview", "engine", "compat"]
+    : ["overview", "compat"];
+  const safeInitial = availableTabs.includes(initialTab)
+    ? initialTab
+    : "overview";
+  const [activeTab, setActiveTab] = useState<DetailTab>(safeInitial);
+  useEffect(() => {
+    const next = availableTabs.includes(initialTab) ? initialTab : "overview";
+    setActiveTab(next);
+  }, [initialTab, game.id]);
+  const switchDetailTab = (next: DetailTab) => {
+    setActiveTab(next);
+    onTabChange?.(next);
+  };
+  const hasCompatDot =
+    (compatSummary?.recommendedCrossOver?.diffs.length || 0) > 0;
   const [uninstallConfirm, setUninstallConfirm] = useState(false);
   const [uninstallMsg, setUninstallMsg] = useState("");
   const sizeBytes = game.crossoverMeta?.sizeOnDiskBytes || 0;
@@ -663,437 +722,501 @@ export function BottleSettingsDrawer({
                     : "Stopped")
           : game.nativeMeta?.installDir || game.nativeMeta?.appPath}
       </p>
-      <fieldset disabled={busy}>
-        {game.appMissing && game.nativeMeta && (
-          <div className="missingAppBox">
-            <p role="alert">
-              App not found at its saved location. Relocate it or remove it from
-              your library.
-            </p>
+      <div className="drawerTabs" role="tablist" aria-label="Game details sections">
+        {availableTabs.map((tabId) => {
+          const tabLabel =
+            tabId === "overview"
+              ? t("drawer.tabOverview")
+              : tabId === "engine"
+                ? t("drawer.tabDisplayEngine")
+                : t("drawer.tabCompat");
+          return (
             <button
-              className="wide primary"
-              disabled={mock}
-              onClick={() =>
-                void run(async () => {
-                  const nextPath = await invoke<string | null>("pick_app");
-                  if (!nextPath) return;
-                  const oldPath = game.nativeMeta?.appPath;
-                  set({
-                    paths: [
-                      ...new Set([
-                        ...p.paths.filter((x) => x !== oldPath),
-                        nextPath,
-                      ]),
-                    ],
-                  });
-                  refresh();
-                  close();
-                })
-              }
+              key={tabId}
+              role="tab"
+              data-detail-tab={tabId}
+              aria-selected={activeTab === tabId}
+              onClick={() => switchDetailTab(tabId)}
             >
-              Relocate…
+              {activeTab === tabId && (
+                <motion.span
+                  className="drawerTabPill"
+                  layoutId="detail-drawer-tab"
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                />
+              )}
+              <span>{tabLabel}</span>
+              {tabId === "compat" && hasCompatDot && (
+                <span className="drawerTabDot" aria-hidden="true" />
+              )}
             </button>
-            <button
-              className="wide danger"
-              onClick={() => {
-                const oldPath = game.nativeMeta?.appPath;
-                set({ paths: p.paths.filter((x) => x !== oldPath) });
-                refresh();
-                close();
-              }}
-            >
-              Remove
-            </button>
-          </div>
-        )}
-        {onPlay && !game.appMissing && (
-          <button
-            className="wide primary"
-            disabled={!!game.offlineDrive}
-            onClick={onPlay}
-          >
-            <Play size={16} fill="currentColor" />
-            Play
-          </button>
-        )}
-        <button
-          className="wide"
-          onClick={() => set({ pins: { ...p.pins, [scope]: !game.pinned } })}
-        >
-          {game.pinned ? "Unpin from Home" : "Pin to Home"}
-        </button>
-        {cx && (
-          <>
-            <h3>Display &amp; Resolution</h3>
-            {displayQuery.data && (
-              <p>
-                Detected display: <code>{displayQuery.data.label}</code> ·
-                Recommended:{" "}
-                <code>
-                  {displayQuery.data.recommendedWidth}×
-                  {displayQuery.data.recommendedHeight}
-                </code>
-              </p>
-            )}
-            <label className="row">
-              Resolution
-              <select
-                value={resPreset}
-                onChange={(e) => setResPreset(e.target.value)}
-              >
-                {displayQuery.data && (
-                  <option
-                    value={`${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`}
-                  >
-                    Recommended ({displayQuery.data.recommendedWidth}×
-                    {displayQuery.data.recommendedHeight})
-                  </option>
-                )}
-                {RES_PRESETS.filter(
-                  (r) =>
-                    !displayQuery.data ||
-                    r.value !==
-                      `${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`,
-                ).map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {resPreset === "custom" && (
-              <div className="resCustomRow">
-                <input
-                  type="number"
-                  aria-label="Width"
-                  min={640}
-                  max={7680}
-                  value={customW}
-                  onChange={(e) => setCustomW(e.target.value)}
-                  placeholder="1920"
-                />
-                <span>×</span>
-                <input
-                  type="number"
-                  aria-label="Height"
-                  min={480}
-                  max={4320}
-                  value={customH}
-                  onChange={(e) => setCustomH(e.target.value)}
-                  placeholder="1080"
-                />
-              </div>
-            )}
-            <label className="row">
-              Display Mode
-              <select
-                value={windowMode}
-                onChange={(e) =>
-                  setWindowMode(
-                    e.target.value as
-                      | "default"
-                      | "fullscreen"
-                      | "borderless"
-                      | "windowed",
-                  )
-                }
-              >
-                <option value="default">Game Default</option>
-                <option value="fullscreen">Fullscreen</option>
-                <option value="borderless">Borderless Window</option>
-                <option value="windowed">Windowed</option>
-              </select>
-            </label>
-            <label>
-              Extra launch arguments
-              <input
-                value={extraArgs}
-                onChange={(e) => setExtraArgs(e.target.value)}
-                placeholder="-dx11"
-              />
-            </label>
-            <p>
-              Applies engine launch flags and updates Unreal Engine{" "}
-              <code>GameUserSettings.ini</code> automatically (fixes Hogwarts
-              Legacy &amp; UE4/UE5 resolution locks).
-            </p>
-            <h3>Bottle settings</h3>
-            <label className="row">
-              High Resolution Mode (Retina)
-              <input
-                type="checkbox"
-                checked={retinaOn}
-                onChange={(e) => setRetinaDraft(e.target.checked)}
-              />
-            </label>
-            <p>
-              Unlocks native 1080p/1440p+ on MacBook Retina screens instead of
-              capping at scaled logical points.
-            </p>
-            <label className="row">
-              Graphics Backend
-              <select
-                value={s.CX_GRAPHICS_BACKEND || "auto"}
-                onChange={(e) =>
-                  update({ ...s, CX_GRAPHICS_BACKEND: e.target.value })
-                }
-              >
-                {["auto", "d3dmetal", "dxmt", "dxvk", "wined3d"].map((v) => (
-                  <option key={v} value={v}>
-                    {v.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="row">
-              Sync Mode
-              <select
-                value={sync(s)}
-                onChange={(e) =>
-                  update({
-                    ...s,
-                    WINEMSYNC: e.target.value === "msync" ? "1" : "0",
-                    WINEESYNC: e.target.value === "esync" ? "1" : "0",
-                  })
-                }
-              >
-                <option value="msync">MSync</option>
-                <option value="esync">ESync</option>
-                <option value="none">None</option>
-              </select>
-            </label>
-            {Object.entries({
-              MTL_HUD_ENABLED: "Metal HUD",
-              ROSETTA_ADVERTISE_AVX: "Rosetta AVX",
-            }).map(([key, title]) => (
-              <label className="row" key={key}>
-                {title}
-                <input
-                  type="checkbox"
-                  checked={s[key] === "1"}
-                  onChange={(e) =>
-                    update({ ...s, [key]: e.target.checked ? "1" : "0" })
-                  }
-                />
-              </label>
-            ))}
-            <Collapsible title="Advanced">
-              <label className="row">
-                MetalFX
-                <input
-                  type="checkbox"
-                  checked={s.D3DM_ENABLE_METALFX === "1"}
-                  onChange={(e) =>
-                    update({
-                      ...s,
-                      D3DM_ENABLE_METALFX: e.target.checked ? "1" : "0",
-                    })
-                  }
-                />
-              </label>
-            </Collapsible>
-            <label>
-              Per-game environment overrides
-              <textarea
-                value={text}
-                onChange={(e) => edit(e.target.value)}
-                placeholder="KEY=value"
-              />
-            </label>
-            <p>Only for this launch process. Stored locally in plain text.</p>
+          );
+        })}
+      </div>
 
-            <AnimatePresence mode="wait" initial={false}>
-              {confirm ? (
-                <motion.div
-                  key="confirm"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.18, ease: EASE }}
-                >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.16, ease: EASE }}
+        >
+          {activeTab === "overview" && (
+            <fieldset disabled={busy}>
+              {game.appMissing && game.nativeMeta && (
+                <div className="missingAppBox">
                   <p role="alert">
-                    Stop all apps in {name}? Unsaved work may be lost.
+                    App not found at its saved location. Relocate it or remove
+                    it from your library.
                   </p>
                   <button
-                    className="wide danger"
-                    onClick={() =>
-                      run(async () => {
-                        await invoke("kill_bottle", { name, custom });
-                        ask(false);
-                        await status.refetch();
-                      })
-                    }
-                  >
-                    Stop all apps
-                  </button>
-                  <button className="wide" onClick={() => ask(false)}>
-                    Cancel
-                  </button>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="idle"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.18, ease: EASE }}
-                >
-                  <button
-                    className="wide danger"
+                    className="wide primary"
                     disabled={mock}
-                    onClick={() => ask(true)}
-                  >
-                    Kill Bottle
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-            <button
-              className="wide"
-              disabled={mock}
-              onClick={() => run(() => invoke("open_crossover", { custom }))}
-            >
-              Open in CrossOver
-              <ArrowUpRight />
-            </button>
-          </>
-        )}
-        <button
-          className="wide"
-          disabled={mock}
-          onClick={() => run(() => invoke("reveal", { id: game.id }))}
-        >
-          {t("drawer.revealFinder")}
-          <FolderOpen />
-        </button>
-        {(cx || game.nativeMeta) && !game.appMissing && (
-          <AnimatePresence mode="wait" initial={false}>
-            {uninstallConfirm ? (
-              <motion.div
-                key="uninstall-confirm"
-                className="uninstallBox"
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.18, ease: EASE }}
-              >
-                <p role="alert">
-                  {t("drawer.uninstallConfirm", {
-                    title: game.title,
-                    size: sizeLabel,
-                  })}
-                </p>
-                <button
-                  className="wide danger"
-                  onClick={() =>
-                    void run(async () => {
-                      if (mock || !isTauri()) {
-                        setUninstallMsg(`Preview · Moved ${game.title} to Trash.`);
-                        setUninstallConfirm(false);
-                        return;
-                      }
-                      const res = await invoke<{
-                        freedBytes: number;
-                        message: string;
-                      }>("uninstall_game", {
-                        id: game.id,
-                        mode: "trash",
-                        custom,
-                      });
-                      setUninstallMsg(res.message);
-                      setUninstallConfirm(false);
-                      refresh();
-                      close();
-                    })
-                  }
-                >
-                  <Trash2 size={15} />
-                  {t("drawer.uninstallTrash")}
-                </button>
-                {(cx || game.nativeMeta?.steamAppId) && (
-                  <button
-                    className="wide"
                     onClick={() =>
                       void run(async () => {
-                        if (mock || !isTauri()) {
-                          setUninstallMsg(`Preview · Opened Steam uninstall.`);
-                          setUninstallConfirm(false);
-                          return;
-                        }
-                        const res = await invoke<{
-                          freedBytes: number;
-                          message: string;
-                        }>("uninstall_game", {
-                          id: game.id,
-                          mode: "steam",
-                          custom,
+                        const nextPath = await invoke<string | null>("pick_app");
+                        if (!nextPath) return;
+                        const oldPath = game.nativeMeta?.appPath;
+                        set({
+                          paths: [
+                            ...new Set([
+                              ...p.paths.filter((x) => x !== oldPath),
+                              nextPath,
+                            ]),
+                          ],
                         });
-                        setUninstallMsg(res.message);
-                        setUninstallConfirm(false);
+                        refresh();
+                        close();
                       })
                     }
                   >
-                    <ArrowUpRight size={15} />
-                    {t("drawer.uninstallSteam")}
+                    Relocate…
                   </button>
-                )}
-                {game.nativeMeta && !game.nativeMeta.steamAppId && (
                   <button
-                    className="wide"
+                    className="wide danger"
                     onClick={() => {
                       const oldPath = game.nativeMeta?.appPath;
                       set({ paths: p.paths.filter((x) => x !== oldPath) });
-                      setUninstallConfirm(false);
                       refresh();
                       close();
                     }}
                   >
-                    {t("drawer.removeFromAtrium")}
+                    Remove
                   </button>
-                )}
+                </div>
+              )}
+              {onPlay && !game.appMissing && (
+                <button
+                  className="wide primary"
+                  disabled={!!game.offlineDrive}
+                  onClick={onPlay}
+                >
+                  <Play size={16} fill="currentColor" />
+                  {t("hero.play")}
+                </button>
+              )}
+              <button
+                className="wide"
+                onClick={() =>
+                  set({ pins: { ...p.pins, [scope]: !game.pinned } })
+                }
+              >
+                {game.pinned ? t("drawer.unpinHome") : t("drawer.pinHome")}
+              </button>
+              {onCustomizeArt && (
+                <button className="wide" onClick={onCustomizeArt}>
+                  Customize Artwork…
+                </button>
+              )}
+              {variantSelector}
+              {cx && (
                 <button
                   className="wide"
-                  onClick={() => setUninstallConfirm(false)}
+                  disabled={mock}
+                  onClick={() => run(() => invoke("open_crossover", { custom }))}
                 >
-                  {t("modal.cancel")}
+                  {t("drawer.openCrossOver")}
+                  <ArrowUpRight />
                 </button>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="uninstall-idle"
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.18, ease: EASE }}
+              )}
+              <button
+                className="wide"
+                disabled={mock}
+                onClick={() => run(() => invoke("reveal", { id: game.id }))}
               >
-                <button
-                  className="wide danger"
-                  onClick={() => {
-                    setUninstallMsg("");
-                    setUninstallConfirm(true);
-                  }}
+                {t("drawer.revealFinder")}
+                <FolderOpen />
+              </button>
+              {(cx || game.nativeMeta) && !game.appMissing && (
+                <AnimatePresence mode="wait" initial={false}>
+                  {uninstallConfirm ? (
+                    <motion.div
+                      key="uninstall-confirm"
+                      className="uninstallBox"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: EASE }}
+                    >
+                      <p role="alert">
+                        {t("drawer.uninstallConfirm", {
+                          title: game.title,
+                          size: sizeLabel,
+                        })}
+                      </p>
+                      <button
+                        className="wide danger"
+                        onClick={() =>
+                          void run(async () => {
+                            if (mock || !isTauri()) {
+                              setUninstallMsg(
+                                `Preview · Moved ${game.title} to Trash.`,
+                              );
+                              setUninstallConfirm(false);
+                              return;
+                            }
+                            const res = await invoke<{
+                              freedBytes: number;
+                              message: string;
+                            }>("uninstall_game", {
+                              id: game.id,
+                              mode: "trash",
+                              custom,
+                            });
+                            setUninstallMsg(res.message);
+                            setUninstallConfirm(false);
+                            refresh();
+                            close();
+                          })
+                        }
+                      >
+                        <Trash2 size={15} />
+                        {t("drawer.uninstallTrash")}
+                      </button>
+                      {(cx || game.nativeMeta?.steamAppId) && (
+                        <button
+                          className="wide"
+                          onClick={() =>
+                            void run(async () => {
+                              if (mock || !isTauri()) {
+                                setUninstallMsg(
+                                  `Preview · Opened Steam uninstall.`,
+                                );
+                                setUninstallConfirm(false);
+                                return;
+                              }
+                              const res = await invoke<{
+                                freedBytes: number;
+                                message: string;
+                              }>("uninstall_game", {
+                                id: game.id,
+                                mode: "steam",
+                                custom,
+                              });
+                              setUninstallMsg(res.message);
+                              setUninstallConfirm(false);
+                            })
+                          }
+                        >
+                          <ArrowUpRight size={15} />
+                          {t("drawer.uninstallSteam")}
+                        </button>
+                      )}
+                      {game.nativeMeta && !game.nativeMeta.steamAppId && (
+                        <button
+                          className="wide"
+                          onClick={() => {
+                            const oldPath = game.nativeMeta?.appPath;
+                            set({ paths: p.paths.filter((x) => x !== oldPath) });
+                            setUninstallConfirm(false);
+                            refresh();
+                            close();
+                          }}
+                        >
+                          {t("drawer.removeFromAtrium")}
+                        </button>
+                      )}
+                      <button
+                        className="wide"
+                        onClick={() => setUninstallConfirm(false)}
+                      >
+                        {t("modal.cancel")}
+                      </button>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="uninstall-idle"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: EASE }}
+                    >
+                      <button
+                        className="wide danger"
+                        onClick={() => {
+                          setUninstallMsg("");
+                          setUninstallConfirm(true);
+                        }}
+                      >
+                        <Trash2 size={15} />
+                        {t("drawer.uninstall")}
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              )}
+              {uninstallMsg && <p role="status">{uninstallMsg}</p>}
+            </fieldset>
+          )}
+
+          {activeTab === "engine" && cx && (
+            <fieldset disabled={busy}>
+              <h3>{t("drawer.displayRes")}</h3>
+              {displayQuery.data && (
+                <p>
+                  Detected display: <code>{displayQuery.data.label}</code> ·
+                  Recommended:{" "}
+                  <code>
+                    {displayQuery.data.recommendedWidth}×
+                    {displayQuery.data.recommendedHeight}
+                  </code>
+                </p>
+              )}
+              <label className="row">
+                {t("drawer.resolution")}
+                <select
+                  value={resPreset}
+                  onChange={(e) => setResPreset(e.target.value)}
                 >
-                  <Trash2 size={15} />
-                  {t("drawer.uninstall")}
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        )}
-        {uninstallMsg && <p role="status">{uninstallMsg}</p>}
-      </fieldset>
-      <CompatSection
-        item={game}
-        mock={mock}
-        scope={scope}
-        summary={compatSummary}
-        refresh={refresh}
-      />
+                  {displayQuery.data && (
+                    <option
+                      value={`${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`}
+                    >
+                      Recommended ({displayQuery.data.recommendedWidth}×
+                      {displayQuery.data.recommendedHeight})
+                    </option>
+                  )}
+                  {RES_PRESETS.filter(
+                    (r) =>
+                      !displayQuery.data ||
+                      r.value !==
+                        `${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`,
+                  ).map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {resPreset === "custom" && (
+                <div className="resCustomRow">
+                  <input
+                    type="number"
+                    aria-label="Width"
+                    min={640}
+                    max={7680}
+                    value={customW}
+                    onChange={(e) => setCustomW(e.target.value)}
+                    placeholder="1920"
+                  />
+                  <span>×</span>
+                  <input
+                    type="number"
+                    aria-label="Height"
+                    min={480}
+                    max={4320}
+                    value={customH}
+                    onChange={(e) => setCustomH(e.target.value)}
+                    placeholder="1080"
+                  />
+                </div>
+              )}
+              <label className="row">
+                {t("drawer.displayMode")}
+                <select
+                  value={windowMode}
+                  onChange={(e) =>
+                    setWindowMode(
+                      e.target.value as
+                        | "default"
+                        | "fullscreen"
+                        | "borderless"
+                        | "windowed",
+                    )
+                  }
+                >
+                  <option value="default">Game Default</option>
+                  <option value="fullscreen">Fullscreen</option>
+                  <option value="borderless">Borderless Window</option>
+                  <option value="windowed">Windowed</option>
+                </select>
+              </label>
+              <label>
+                Extra launch arguments
+                <input
+                  value={extraArgs}
+                  onChange={(e) => setExtraArgs(e.target.value)}
+                  placeholder="-dx11"
+                />
+              </label>
+              <p>
+                Applies engine launch flags and updates Unreal Engine{" "}
+                <code>GameUserSettings.ini</code> automatically (fixes Hogwarts
+                Legacy &amp; UE4/UE5 resolution locks).
+              </p>
+              <h3>{t("drawer.bottleSettings")}</h3>
+              <label className="row">
+                {t("drawer.retinaMode")}
+                <input
+                  type="checkbox"
+                  checked={retinaOn}
+                  onChange={(e) => setRetinaDraft(e.target.checked)}
+                />
+              </label>
+              <p>
+                Unlocks native 1080p/1440p+ on MacBook Retina screens instead of
+                capping at scaled logical points.
+              </p>
+              <label className="row">
+                {t("drawer.graphicsBackend")}
+                <select
+                  value={s.CX_GRAPHICS_BACKEND || "auto"}
+                  onChange={(e) =>
+                    update({ ...s, CX_GRAPHICS_BACKEND: e.target.value })
+                  }
+                >
+                  {["auto", "d3dmetal", "dxmt", "dxvk", "wined3d"].map((v) => (
+                    <option key={v} value={v}>
+                      {v.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="row">
+                {t("drawer.syncMode")}
+                <select
+                  value={sync(s)}
+                  onChange={(e) =>
+                    update({
+                      ...s,
+                      WINEMSYNC: e.target.value === "msync" ? "1" : "0",
+                      WINEESYNC: e.target.value === "esync" ? "1" : "0",
+                    })
+                  }
+                >
+                  <option value="msync">MSync</option>
+                  <option value="esync">ESync</option>
+                  <option value="none">None</option>
+                </select>
+              </label>
+              {Object.entries({
+                MTL_HUD_ENABLED: "Metal HUD",
+                ROSETTA_ADVERTISE_AVX: "Rosetta AVX",
+              }).map(([key, title]) => (
+                <label className="row" key={key}>
+                  {title}
+                  <input
+                    type="checkbox"
+                    checked={s[key] === "1"}
+                    onChange={(e) =>
+                      update({ ...s, [key]: e.target.checked ? "1" : "0" })
+                    }
+                  />
+                </label>
+              ))}
+              <Collapsible title="Advanced">
+                <label className="row">
+                  MetalFX
+                  <input
+                    type="checkbox"
+                    checked={s.D3DM_ENABLE_METALFX === "1"}
+                    onChange={(e) =>
+                      update({
+                        ...s,
+                        D3DM_ENABLE_METALFX: e.target.checked ? "1" : "0",
+                      })
+                    }
+                  />
+                </label>
+              </Collapsible>
+              <label>
+                Per-game environment overrides
+                <textarea
+                  value={text}
+                  onChange={(e) => edit(e.target.value)}
+                  placeholder="KEY=value"
+                />
+              </label>
+              <p>Only for this launch process. Stored locally in plain text.</p>
+
+              <AnimatePresence mode="wait" initial={false}>
+                {confirm ? (
+                  <motion.div
+                    key="confirm"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.18, ease: EASE }}
+                  >
+                    <p role="alert">
+                      Stop all apps in {name}? Unsaved work may be lost.
+                    </p>
+                    <button
+                      className="wide danger"
+                      onClick={() =>
+                        run(async () => {
+                          await invoke("kill_bottle", { name, custom });
+                          ask(false);
+                          await status.refetch();
+                        })
+                      }
+                    >
+                      {t("drawer.stopAllApps")}
+                    </button>
+                    <button className="wide" onClick={() => ask(false)}>
+                      {t("modal.cancel")}
+                    </button>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="idle"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.18, ease: EASE }}
+                  >
+                    <button
+                      className="wide danger"
+                      disabled={mock}
+                      onClick={() => ask(true)}
+                    >
+                      {t("drawer.killBottle")}
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </fieldset>
+          )}
+
+          {activeTab === "compat" && (
+            <CompatSection
+              item={game}
+              mock={mock}
+              scope={scope}
+              summary={compatSummary}
+              refresh={refresh}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
+
       <div className="save">
         {error && <p role="alert">{error}</p>}
-        {cx && (
+        {cx && activeTab === "engine" && (
           <button disabled={busy} className="primary wide" onClick={save}>
-            Save changes
+            {t("drawer.saveChanges")}
           </button>
         )}
       </div>

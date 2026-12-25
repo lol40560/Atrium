@@ -374,6 +374,7 @@ fn main() {
         .setup(|app| {
             use tauri::Manager;
             storage::playtime::init(app.handle().clone());
+            system::overlay::init(app.handle().clone());
             let notify = steam::state::start_poller(app.handle().clone());
             let _ = app.state::<Runtime>().steam_poller.set(notify);
             tauri::async_runtime::spawn_blocking(|| {
@@ -427,6 +428,14 @@ fn main() {
                 system::optimize::display_info,
                 system::optimize::storage_summary,
                 system::optimize::clear_caches,
+                system::overlay::set_overlay_hotkey,
+                system::overlay::get_overlay_state,
+                system::overlay::toggle_game_overlay,
+                system::overlay::hide_overlay,
+                system::overlay::overlay_return_to_atrium,
+                system::overlay::get_system_volume,
+                system::overlay::set_system_volume,
+                system::overlay::take_game_screenshot,
                 system::uninstall::uninstall_game,
                 system::updater::check_for_updates,
                 system::updater::open_release_url,
@@ -441,6 +450,9 @@ fn main() {
                 movies::movie_metadata,
                 movies::probe_movie,
                 movies::play_movie,
+                movies::ipc::media_overlay_resume,
+                movies::ipc::media_overlay_set_subtitle,
+                movies::ipc::media_overlay_quit_to_atrium,
                 movies::find_subtitles,
                 movies::import_subtitle,
                 streaming::safari_apps,
@@ -460,12 +472,15 @@ fn main() {
                 steam::artwork::artwork
             ];
             // Never route app commands from the remote TV window.
-            move |request| request.message.webview().label() == "main" && local(request)
+            move |request| {
+                matches!(request.message.webview().label(), "main" | "overlay") && local(request)
+            }
         })
         .build(tauri::generate_context!())
         .expect("Atrium failed to start")
         .run(|_, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                system::overlay::shutdown();
                 control::exit();
                 storage::playtime::flush()
             }

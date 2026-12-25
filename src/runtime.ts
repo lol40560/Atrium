@@ -20,6 +20,7 @@ export type Slot = "poster" | "hero" | "logo";
 export type ArtFitMode = "auto" | "fit" | "fill";
 type Prefs = {
   language: LanguagePref;
+  overlayHotkey: string;
   reduce: boolean;
   autoConsole: boolean;
   dedicatedGameSpace: boolean;
@@ -63,6 +64,7 @@ export const usePrefs = create<Prefs>()(
   persist<Prefs>(
     () => ({
       language: "auto",
+      overlayHotkey: "Cmd+Shift+G",
       folders: [],
       reduce: false,
       autoConsole: false,
