@@ -1,0 +1,318 @@
+.status {
+  gap: clamp(9px, 1.3vw, 20px);
+}
+.status .consoleToggle {
+  font-size: 13px;
+  letter-spacing: 0.005em;
+}
+.consoleToggle[aria-pressed="true"] {
+  background: #f5f7fa;
+  color: #0b0c10;
+}
+.devices {
+  color: #d5dae3;
+  gap: 7px;
+  padding: 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.devices svg:last-child {
+  color: #bfc5cd;
+}
+dialog .output {
+  justify-content: start;
+  padding-inline: 16px;
+}
+.output span {
+  flex: 1;
+  text-align: left;
+}
+.output[aria-pressed="true"] {
+  background: #ffffff21;
+  box-shadow: inset 0 0 0 1px #ffffff33;
+}
+dialog small:has(svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+dialog details select {
+  margin-left: auto;
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+.playtime {
+  display: block;
+  color: #d1d8e1;
+  font:
+    500 13px ui-monospace,
+    monospace;
+  margin-top: 6px;
+  text-shadow: 0 1px 5px #000;
+}
+.frame.disconnected .art {
+  opacity: 0.45;
+}
+.frame .offlineBadge {
+  display: block;
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  font-size: 12px;
+  border-radius: 15px;
+  padding: 6px 9px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #0c1019b5;
+  height: auto;
+}
+.watchProgress {
+  position: absolute;
+  height: 2px;
+  background: #fff;
+  bottom: 0;
+  left: 0;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px #0008;
+}
+.steamProgress {
+  position: absolute;
+  height: 2px;
+  background: #f5f7fa;
+  bottom: 0;
+  left: 0;
+  border-radius: 2px;
+  box-shadow: 0 0 8px rgba(245, 247, 250, 0.45);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.steamProgress.paused {
+  background: rgba(154, 163, 178, 0.72);
+  box-shadow: none;
+}
+.steamHeroProgressTrack {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.steamHeroProgress {
+  height: 100%;
+  background: #f5f7fa;
+  border-radius: 2px;
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.steamHeroProgress.paused {
+  background: rgba(154, 163, 178, 0.72);
+}
+.steamStatusPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 22px;
+  border-radius: 30px;
+  font:
+    550 13px ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: #f5f7fa;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  cursor: default;
+}
+.runningBadge {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+}
+.runningDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #99ebbe;
+  flex: none;
+}
+.offlinePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 30px;
+  font:
+    500 12px ui-monospace,
+    monospace;
+  color: #c7ceda;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.missingAppBox {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.missingAppBox p {
+  margin-top: 0 !important;
+}
+.pressure {
+  position: fixed;
+  z-index: 15;
+  bottom: 28px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(800px, 92vw);
+  display: flex;
+  align-items: center;
+  padding: 20px 24px;
+  gap: 12px;
+  background: #0f1219e8;
+  border-radius: 22px;
+  height: auto;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 10px 48px #0005;
+}
+.pressure span {
+  line-height: 1.4;
+}
+.pressure button {
+  flex: none;
+  font-size: 14px;
+}
+.shell {
+  transition: opacity 0.35s ease-out;
+}
+.shell.resting {
+  opacity: 0;
+  transition-duration: 0.7s;
+}
+.ambientView {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 70% 26%, #24394b, #08090c 78%);
+  cursor: none;
+}
+.ambientView > img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.ambientView:after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background:
+    linear-gradient(0deg, #06070bdb, transparent 52%),
+    linear-gradient(70deg, #08090c55, transparent);
+}
+.ambientMeta {
+  position: absolute;
+  z-index: 1;
+  inset: auto 6vw 8vh;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  font-size: clamp(17px, 1.55vw, 30px);
+  text-shadow: 0 2px 20px #0007;
+}
+.ambientMeta time {
+  display: block;
+  font-size: clamp(88px, 11vw, 236px);
+  font-weight: 150;
+  letter-spacing: -0.06em;
+  line-height: 1.14;
+  font-variant-numeric: tabular-nums;
+}
+.ambientMeta > span {
+  max-width: 36vw;
+  font-size: clamp(15px, 1.25vw, 24px);
+  color: #d5dae1;
+}
+.ambientMeta .playing {
+  margin-top: 22px;
+  max-width: 44vw;
+  width: fit-content;
+  font-size: 15px;
+  gap: 10px;
+  border-radius: 40px;
+  height: 38px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+}
+@media (max-width: 1230px) {
+  .status .consoleToggle span {
+    display: none;
+  }
+  .status .consoleToggle {
+    width: 34px;
+    padding: 0;
+  }
+  .status .now {
+    max-width: 13vw;
+  }
+}
+@media (max-width: 1000px) {
+  .devices svg:last-child {
+    display: none;
+  }
+  .status {
+    gap: 7px;
+  }
+  .brand {
+    margin-right: 8px;
+  }
+  nav {
+    gap: 2px;
+  }
+  .devices {
+    gap: 4px;
+  }
+}
+@media (max-height: 650px) {
+  .stage:has(.playtime) .logo {
+    height: 18vh;
+  }
+}
+
+.stage:not(.cinemaStage) .tech {
+  width: 268px;
+}
+.stage .actions {
+  min-height: 50px;
+}
+@media (max-height: 700px) {
+  .stage .actions {
+    min-height: 42px;
+  }
+}
+
+.devices .battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.devices .battery svg {
+  color: inherit;
+}
+@media (max-width: 1000px) {
+  .devices .battery svg {
+    display: none;
+  }
+}

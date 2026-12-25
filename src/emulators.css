@@ -1,0 +1,442 @@
+/* Phase 6: Retro Emulator ROMs & Safe Console Mode Work-App Manager */
+
+.filterStrip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 18px;
+}
+
+.filterPills,
+.platformPills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filterPills {
+  padding: 4px;
+  border-radius: 30px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.filterPills button {
+  position: relative;
+  z-index: 0;
+  height: 32px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.filterPills button[aria-pressed="true"] {
+  color: #f5f7fa;
+}
+
+.filterPills button:hover:enabled {
+  background: transparent;
+  color: #f5f7fa;
+}
+
+.filterPillBg {
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.platformPills button {
+  position: relative;
+  z-index: 0;
+  height: 28px;
+  padding: 0 12px;
+  font:
+    550 11px ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.platformPills button[aria-pressed="true"] {
+  color: #08090c;
+  box-shadow: none;
+}
+
+.platformPillBg {
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  background: #f5f7fa;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Monochrome obsidian ROM fallback card */
+.romArt:not(.logo):not(.ready) {
+  background:
+    radial-gradient(ellipse at 78% 18%, rgba(255, 255, 255, 0.07), transparent 56%),
+    linear-gradient(155deg, #1b2029 0%, #10131a 52%, #090b0f 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.hero.romArt:not(.ready) {
+  background:
+    radial-gradient(ellipse at 76% 32%, rgba(255, 255, 255, 0.06), transparent 62%),
+    linear-gradient(130deg, #11151d 0%, #090b10 68%, #08090c 100%);
+  box-shadow: none;
+}
+
+.platformBadge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font:
+    600 10px ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  color: #d8dee8;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.romArt.poster strong {
+  align-self: end;
+  justify-self: start;
+  text-align: left;
+  padding: 0 12% 16%;
+  font-size: clamp(16px, 1.45vw, 24px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: #f5f7fa;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.romArt.tile strong {
+  align-self: end;
+  justify-self: start;
+  text-align: left;
+  padding: 0 8% 10%;
+  font-size: clamp(14px, 1.2vw, 20px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: #f5f7fa;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Settings: Emulator & ROM folder controls */
+.romFolderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.romFolderMeta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.romFolderTop,
+.romDrawerMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.romDrawerMeta {
+  margin-top: 12px;
+  margin-bottom: 6px;
+}
+
+.miniBadge {
+  font:
+    600 10px ui-monospace,
+    monospace;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 5px;
+  color: #f5f7fa;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.miniEmu {
+  font:
+    500 11px ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.romFolderPath {
+  font:
+    400 11px ui-monospace,
+    monospace;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.emuBox {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compactRow {
+  min-height: 0 !important;
+  gap: 8px;
+}
+
+.compactRow input {
+  margin-top: 0 !important;
+}
+
+.iconBtn {
+  width: 40px;
+  height: 40px;
+  padding: 0 !important;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.emuGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.emuPresetCard {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.emuPresetCard input {
+  margin-top: 0 !important;
+  font:
+    400 12px ui-monospace,
+    monospace;
+}
+
+.detectPill {
+  font:
+    500 11px ui-monospace,
+    monospace;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.detectPill.found {
+  color: #99ebbe;
+  background: rgba(153, 235, 190, 0.12);
+}
+
+/* Console Mode status card in Control Center */
+.consoleCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-top: 10px;
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.consoleCardMeta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.consoleCardMeta strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.consoleCardMeta span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.consoleCard button {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.consoleCard button[aria-pressed="true"] {
+  background: #f5f7fa;
+  color: #08090c;
+}
+
+/* Workspace Apps rules inside Settings */
+.workAppsSection {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.workAppsSection h4 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  margin: 14px 0 8px;
+}
+
+.pillGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pillGrid button {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+  color: #d6dae2;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.pillGrid button:hover:enabled {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.workRuleRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.workRuleRow .row {
+  min-height: 0;
+}
+
+.workRuleRow button.removeRule {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.segmented button {
+  position: relative;
+  z-index: 0;
+  height: 28px;
+  font-size: 11px;
+  font-weight: 550;
+  border-radius: 7px;
+  color: var(--muted);
+  padding: 0 6px;
+}
+
+.segmented button:hover:enabled {
+  background: transparent;
+  color: #d6dae2;
+}
+
+.segmented button[aria-pressed="true"] {
+  color: #f5f7fa;
+}
+
+.segPill {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.restoreBanner {
+  position: fixed;
+  z-index: 15;
+  bottom: 28px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: min(680px, 92vw);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 14px 22px;
+  gap: 14px;
+  background: #0f1219ee;
+  border-radius: 22px;
+  height: auto;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 12px 48px #0006;
+}
+
+.restoreBanner span {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.restoreBanner .flex {
+  flex-shrink: 0;
+}
+
+.restoreBanner button {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+}

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+  <linearGradient id="sky" x2="0" y2="1">
+    <stop stop-color="#091019"/><stop offset=".48" stop-color="#276074"/>
+    <stop offset=".69" stop-color="#efa778"/><stop offset=".7" stop-color="#397886"/><stop offset="1" stop-color="#0a232f"/>
+  </linearGradient>
+  <linearGradient id="sun" x2="0" y2="1">
+    <stop stop-color="#fff0bb"/><stop offset="1" stop-color="#f68751"/>
+  </linearGradient>
+  <pattern id="ripples" width="113" height="22" patternUnits="userSpaceOnUse">
+    <path d="M0 4h64m12 4h13M9 15h28m10 4h37" stroke="#ffe1a5" opacity=".48" stroke-width="2"/>
+  </pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0h512v512H0z"/>
+<circle cx="320" cy="271" r="106" fill="url(#sun)"/>
+<path d="M0 226l55 30 30-6 83 30 75 48 88-16 71-41 110-31v118H0z" fill="#28485a"/>
+<path d="M0 267l67 8 102 57 126 20 73-8 95-52 49-9v75H0z" fill="#0c2635"/>
+<path d="M244 360h127l-21 23 43 7-30 25 72 97H127l138-102-40-24 51-17z" fill="url(#ripples)"/>
+<path d="M0 340l174 20-149 7 149 15-90 11 89 26-54 16 106 77H0zm512 10l-138 14 115 5-109 25 98 29-118 40 42 49h110z" fill="#071523"/>
+<g fill="#fff6e1" font-family="Helvetica Neue, sans-serif" text-anchor="middle"><text x="256" y="82" font-size="29" letter-spacing="8">NIGHT TRANSIT</text><text x="256" y="112" letter-spacing="5" font-size="10">ATRIUM SESSIONS</text></g>
+</svg>

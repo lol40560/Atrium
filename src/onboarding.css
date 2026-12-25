@@ -1,0 +1,395 @@
+/* v1.0 Minimalist First-Run Onboarding (PS5 First Boot × Apple Setup Assistant) */
+
+.onboardingOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 32px 24px;
+  background: #08090c;
+  overflow: hidden;
+}
+
+.onboardingAmbient {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(ellipse at 28% 22%, rgba(120, 160, 210, 0.14), transparent 52%),
+    radial-gradient(ellipse at 72% 76%, rgba(80, 115, 165, 0.11), transparent 50%);
+  filter: blur(40px);
+  pointer-events: none;
+  animation: onboardingShimmer 14s ease-in-out infinite alternate;
+}
+
+@keyframes onboardingShimmer {
+  from {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 0.72;
+  }
+  to {
+    transform: scale(1.06) translate3d(-1.5%, 1.5%, 0);
+    opacity: 1;
+  }
+}
+
+.onboardingSkip {
+  position: absolute;
+  top: 28px;
+  right: 32px;
+  z-index: 2;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.onboardingSkip:hover:enabled {
+  color: #f5f7fa;
+}
+
+.onboardingStage {
+  position: relative;
+  z-index: 1;
+  width: min(620px, 92vw);
+  min-height: 460px;
+  padding: 40px 42px 28px;
+  border-radius: 26px;
+  background: rgba(16, 19, 25, 0.76);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    0 24px 90px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  height: auto;
+}
+
+.onboardingStep {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.welcomeStep {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 36px 0 24px;
+}
+
+.onboardingLogo {
+  width: 84px;
+  height: 84px;
+  border-radius: 24px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  color: #f5f7fa;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.welcomeStep h1 {
+  font-size: clamp(36px, 5vw, 48px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+.onboardingTagline {
+  margin-top: 10px;
+  font-size: 16px;
+  color: var(--muted);
+  margin-bottom: 30px;
+}
+
+.onboardingStep h2 {
+  font-size: 24px;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+}
+
+.onboardingSub {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.onboardingCta {
+  min-width: 156px;
+  height: 46px;
+  font-size: 15px;
+}
+
+.envList {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.envRow {
+  display: grid;
+  grid-template-columns: 26px 156px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+}
+
+.envRow.ready .envIcon {
+  color: #99ebbe;
+  background: rgba(153, 235, 190, 0.12);
+}
+
+.envRow.muted .envIcon {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.envIcon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.envDetail {
+  text-align: right;
+  font:
+    500 11px ui-monospace,
+    monospace;
+  color: #c7ceda;
+}
+
+.envRow.muted .envDetail {
+  color: var(--muted);
+}
+
+.onboardingCalm {
+  margin-top: 14px;
+  font-size: 12px;
+  color: #b7c0ce;
+  line-height: 1.5;
+}
+
+.setupGroup {
+  margin-top: 18px;
+}
+
+.setupGroup h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #d6dae2;
+  margin-bottom: 10px;
+}
+
+.streamToggleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pillToggle {
+  height: 36px;
+  padding: 0 15px;
+  font-size: 13px;
+  color: #c8d0dc;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.pillToggle.active {
+  background: #f5f7fa;
+  color: #08090c;
+  box-shadow: none;
+}
+
+.folderActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.folderActionRow .glass {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.keyFields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.keyLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #d6dae2;
+}
+
+.onboardingStatus {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #99ebbe;
+}
+
+.shortcutGrid {
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.shortcutTile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+.shortcutTile kbd {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  font:
+    600 11px ui-monospace,
+    monospace;
+  padding: 3px 7px;
+  border-radius: 6px;
+  color: #f5f7fa;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.shortcutTile svg {
+  color: #d6dae2;
+}
+
+.shortcutTile strong {
+  font-size: 14px;
+  margin-top: 6px;
+}
+
+.shortcutTile span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.onboardingNav {
+  margin-top: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.onboardingNav button {
+  height: 42px;
+  font-size: 14px;
+}
+
+.stepDots {
+  margin-top: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.stepDots .dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  transition:
+    width 0.2s ease,
+    background 0.2s ease;
+}
+
+.stepDots .dot.active {
+  width: 22px;
+  border-radius: 6px;
+  background: #f5f7fa;
+}
+
+.emptyCard {
+  margin-top: 18px;
+  padding: 34px 28px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.emptyCard p {
+  max-width: 460px;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.emptyActions button {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.aboutBox {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.aboutBox h3 {
+  margin-top: 0 !important;
+}
+
+.updatePill {
+  margin-top: 10px;
+  width: 100%;
+  height: 38px;
+  font-size: 12px;
+  color: #99ebbe;
+  background: rgba(153, 235, 190, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(153, 235, 190, 0.28);
+}
+
+@media (max-width: 560px) {
+  .onboardingStage {
+    padding: 28px 22px 22px;
+  }
+  .envRow {
+    grid-template-columns: 24px 1fr;
+  }
+  .envDetail {
+    grid-column: 2;
+    text-align: left;
+  }
+  .shortcutGrid {
+    grid-template-columns: 1fr;
+  }
+}

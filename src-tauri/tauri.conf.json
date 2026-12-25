@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Atrium",
+  "version": "1.0.0",
+  "identifier": "com.atrium.mac",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Atrium",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 840,
+        "minHeight": 580,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "fullscreen": false,
+        "resizable": true,
+        "backgroundColor": "#08090C",
+        "theme": "Dark"
+      }
+    ],
+    "security": {
+      "assetProtocol": { "enable": true, "scope": ["$APPCACHE/artwork/**"] },
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost https://shared.fastly.steamstatic.com https://*.steamgriddb.com; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "macOS": {
+      "signingIdentity": null,
+      "entitlements": "Entitlements.plist",
+      "infoPlist": "Info.plist"
+    },
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.png", "icons/icon.icns"],
+    "category": "Entertainment"
+  }
+}

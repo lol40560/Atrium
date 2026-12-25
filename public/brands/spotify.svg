@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 112">
+<circle cx="56" cy="56" r="52" fill="#1ed760"/>
+<g stroke="#0a1510" stroke-linecap="round" fill="none">
+<path d="M23 41 Q58 31 90 48" stroke-width="9"/>
+<path d="M26 57 Q57 48 84 63" stroke-width="7"/>
+<path d="M30 72 Q55 65 78 77" stroke-width="6"/>
+</g>
+<text x="121" y="82" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="83" letter-spacing="-4" fill="#f5f7fa">Spotify</text>
+</svg>

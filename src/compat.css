@@ -1,0 +1,324 @@
+/* Phase 8: 3-Tier Compatibility & Performance Intelligence UI */
+
+.compatHeroPill {
+  font:
+    550 13px -apple-system,
+    BlinkMacSystemFont,
+    "PingFang TC",
+    sans-serif;
+  height: 50px;
+  padding: 0 18px;
+  gap: 8px;
+  background: rgba(21, 24, 29, 0.56);
+  max-width: 260px;
+}
+
+.compatHeroPill.tier-blocked {
+  color: #f3c1bd;
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 165, 0.25);
+}
+
+.compatDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: #9aa3b2;
+}
+
+.compatDot.tier-verified {
+  background: #99ebbe;
+}
+
+.compatDot.tier-playable {
+  background: #e5d29c;
+}
+
+.compatDot.tier-caution {
+  background: #f0b27a;
+}
+
+.compatDot.tier-blocked {
+  background: #f28b82;
+}
+
+.compatOptDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f5f7fa;
+  box-shadow: 0 0 8px rgba(245, 247, 250, 0.8);
+  flex: none;
+  margin-left: 2px;
+}
+
+.compatTilePill {
+  background: rgba(12, 16, 25, 0.78);
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+}
+
+.compatSection {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.compatHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.compatHeader h3 {
+  margin: 0 !important;
+}
+
+.compatHw {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font:
+    500 11px ui-monospace,
+    monospace;
+  color: var(--muted);
+}
+
+.compatSummary {
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+.compatSummary.tier-blocked {
+  box-shadow: inset 0 0 0 1px rgba(242, 139, 130, 0.28);
+}
+
+.compatSummaryTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.compatBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #f5f7fa;
+}
+
+.compatPerf {
+  font:
+    500 11px ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  color: #c8d0dc;
+}
+
+.compatReason {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #d7dde6;
+  line-height: 1.45;
+}
+
+.compatTechRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.compatTechRow code {
+  font:
+    550 10px ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+  padding: 3px 7px;
+  border-radius: 6px;
+  color: #dfe5ef;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.compatAdvisories {
+  margin: 10px 0 0;
+  padding-left: 16px;
+  list-style: disc;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.compatEmuBox {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.compatEmuBox > div {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.compatEmuBox small {
+  margin-left: 0;
+  font-size: 11px;
+}
+
+.compatEmuBox strong {
+  font:
+    550 12px ui-monospace,
+    monospace;
+  color: #f5f7fa;
+}
+
+.compatDiffBox {
+  margin-top: 12px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.compatDiffTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f5f7fa;
+  margin-bottom: 10px;
+}
+
+.compatDiffList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.compatDiffRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.compatDiffLabel {
+  color: var(--muted);
+}
+
+.compatDiffValues {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font:
+    550 11px ui-monospace,
+    monospace;
+}
+
+.compatDiffValues .old {
+  color: #9aa3b2;
+}
+
+.compatDiffValues .new {
+  color: #99ebbe;
+}
+
+.compatTextAction {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  height: 30px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.compatTextAction:hover:enabled {
+  color: #f5f7fa;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.compatFeedback {
+  margin-top: 14px;
+}
+
+.compatFeedback h4 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+
+.compatRateRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.compatRateRow button {
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: #d6dae2;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.compatRateRow button[aria-pressed="true"] {
+  background: #f5f7fa;
+  color: #08090c;
+  box-shadow: none;
+}
+
+.compatExtLinks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.compatLinkBtn {
+  height: 34px;
+  font-size: 12px;
+  color: #d6dae2;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.compatStatusMsg {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #99ebbe;
+}
+
+.blockedLaunchBtn {
+  height: 50px;
+  font-size: 14px;
+  color: #f3c1bd;
+  box-shadow: inset 0 0 0 1px rgba(242, 139, 130, 0.3);
+}
+
+@media (max-height: 700px) {
+  .compatHeroPill,
+  .blockedLaunchBtn {
+    height: 42px;
+  }
+}

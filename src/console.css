@@ -1,0 +1,509 @@
+main {
+  overflow: clip;
+}
+.frame {
+  position: relative;
+  display: block;
+}
+/* Keep the shared layout geometry available for the next directional move. */
+:root[data-pointer] .focusRing {
+  visibility: hidden;
+}
+:root[data-pointer] :focus-visible {
+  outline: none;
+}
+.focusRing {
+  position: absolute;
+  inset: -5px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 12px #d4eaff26;
+  pointer-events: none;
+  z-index: 2;
+}
+.frame:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  pointer-events: none;
+  background: linear-gradient(#fff2, transparent 26%);
+  box-shadow: inset 0 1px #ffffff55;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.card:is(:hover, :root:not([data-pointer]) :focus-visible) .frame:after {
+  opacity: 1;
+}
+.card {
+  transition: none;
+}
+.card .art img,
+.card .art strong {
+  transition:
+    scale 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s;
+}
+.card:is(:hover, :root:not([data-pointer]) :focus-visible)
+  .art
+  :is(img, strong) {
+  scale: 1.04;
+}
+.nativeFallback img.nativeIcon {
+  opacity: 1;
+  object-fit: contain;
+  height: 58%;
+  width: 80%;
+  margin: auto;
+  bottom: 18%;
+  filter: drop-shadow(0 6px 12px #0003);
+}
+.poster.nativeFallback img.nativeIcon {
+  width: 78%;
+}
+.nativeFallback strong {
+  position: absolute;
+  bottom: 9%;
+  padding: 0 8%;
+  max-width: 100%;
+  font-size: clamp(14px, 1.45vw, 26px);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.hero.nativeFallback img.nativeIcon {
+  height: 105%;
+  left: 42%;
+  filter: blur(65px);
+  opacity: 0.66;
+}
+.artChoice.row {
+  margin-top: 14px;
+}
+.artChoice img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+dialog .artChoice.row button {
+  width: auto;
+  font-size: 14px;
+}
+dialog[data-exit="true"]::backdrop {
+  animation: glassOut 0.2s ease-out both;
+}
+@keyframes glassOut {
+  to {
+    opacity: 0;
+  }
+}
+dialog::backdrop {
+  animation: glassIn 0.2s ease-out both;
+  backdrop-filter: blur(6px);
+}
+@keyframes glassIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.stage:after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+  background: radial-gradient(ellipse at 17% 80%, #dceaff44, transparent 50%);
+}
+.waking:after,
+.pulseDot {
+  animation: wake 1.25s ease-in-out infinite alternate;
+}
+.pulseDot {
+  background: currentColor;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+@keyframes wake {
+  from {
+    opacity: 0.22;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.actions .primary {
+  transition:
+    min-width 0.24s ease-out,
+    height 0.24s ease-out,
+    padding 0.24s ease-out,
+    font-size 0.24s ease-out,
+    background 0.2s,
+    transform 0.2s;
+}
+.actions .primary.launching {
+  min-width: 120px;
+  height: 40px;
+  padding: 0 15px;
+  font-size: 14px;
+}
+.ambient.spotify,
+.serviceMark.tile.spotify {
+  background: radial-gradient(
+    ellipse at 68% 36%,
+    #164d37,
+    #0a211b 45%,
+    #080e0e
+  );
+}
+.record {
+  position: absolute;
+  top: 10%;
+  left: 52%;
+  height: 80%;
+  max-width: none;
+  clip-path: inset(0 72% 0 0);
+  opacity: 0.55;
+  transform: rotate(-9deg);
+  transform-origin: 14% 50%;
+  filter: drop-shadow(0 18px 26px #0006);
+}
+.status .now {
+  max-width: 16vw;
+  padding: 0 11px;
+}
+.cover {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background-image: linear-gradient(145deg, #fff2, #0006);
+}
+.cover svg {
+  color: white;
+  width: 52%;
+  height: auto;
+}
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+  flex: none;
+  transform: translateZ(0);
+}
+.bars .eqBar {
+  display: block;
+  width: 2.5px;
+  height: 14px;
+  border-radius: 99px;
+  background: linear-gradient(to top, #38d984, #9af4c2);
+  transform-origin: center bottom;
+  will-change: transform;
+}
+.bars .eqBar:nth-child(1) {
+  animation: eqFlow1 1.18s ease-in-out -0.15s infinite;
+}
+.bars .eqBar:nth-child(2) {
+  animation: eqFlow2 0.86s ease-in-out -0.42s infinite;
+}
+.bars .eqBar:nth-child(3) {
+  animation: eqFlow3 1.36s ease-in-out -0.78s infinite;
+}
+.bars .eqBar:nth-child(4) {
+  animation: eqFlow4 0.98s ease-in-out -0.29s infinite;
+}
+@keyframes eqFlow1 {
+  0%,
+  100% {
+    transform: scaleY(0.24);
+  }
+  22% {
+    transform: scaleY(0.86);
+  }
+  44% {
+    transform: scaleY(0.38);
+  }
+  68% {
+    transform: scaleY(1);
+  }
+  85% {
+    transform: scaleY(0.5);
+  }
+}
+@keyframes eqFlow2 {
+  0%,
+  100% {
+    transform: scaleY(0.62);
+  }
+  20% {
+    transform: scaleY(0.22);
+  }
+  48% {
+    transform: scaleY(0.96);
+  }
+  72% {
+    transform: scaleY(0.34);
+  }
+  88% {
+    transform: scaleY(0.82);
+  }
+}
+@keyframes eqFlow3 {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  18% {
+    transform: scaleY(0.74);
+  }
+  39% {
+    transform: scaleY(0.18);
+  }
+  61% {
+    transform: scaleY(0.92);
+  }
+  80% {
+    transform: scaleY(0.46);
+  }
+}
+@keyframes eqFlow4 {
+  0%,
+  100% {
+    transform: scaleY(0.48);
+  }
+  26% {
+    transform: scaleY(0.98);
+  }
+  52% {
+    transform: scaleY(0.26);
+  }
+  76% {
+    transform: scaleY(0.72);
+  }
+}
+.player .cover {
+  width: min(29vh, 254px);
+  margin: 20px auto 26px;
+  border-radius: 14px;
+  box-shadow: 0 8px 78px -16px currentColor;
+}
+.player > h2,
+.player > p {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.player input[type="range"] {
+  accent-color: #f5f7fa;
+  box-shadow: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  backdrop-filter: none;
+  height: 30px;
+}
+.player .times,
+.transport,
+.volume {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #bcc4d1;
+  gap: 14px;
+}
+.transport {
+  justify-content: center;
+  gap: 24px;
+  margin: 8px 0 22px;
+  color: white;
+}
+.transport button {
+  width: 46px;
+  height: 46px;
+}
+.transport .primary {
+  width: 58px;
+  height: 58px;
+  padding: 0;
+}
+.player .row button:first-child {
+  width: auto;
+  display: block;
+  max-width: 84%;
+  padding: 0 10px;
+}
+.player form {
+  margin-top: 14px;
+}
+@media (max-width: 1120px) {
+  .now .truncate,
+  .now .bars {
+    display: none;
+  }
+  .status {
+    gap: 10px;
+  }
+  .status .now {
+    padding: 0 7px;
+  }
+}
+[data-reduce="true"] *:not(.eqBar),
+[data-reduce="true"] *:before,
+[data-reduce="true"] *:after,
+[data-reduce="true"] dialog::backdrop {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+[data-reduce="true"] .bars .eqBar {
+  animation-duration: 2.2s !important;
+}
+[data-reduce="true"] .card .art :is(img, strong) {
+  scale: 1 !important;
+}
+[data-reduce="true"] button:active {
+  transform: none !important;
+}
+
+.tile.nativeFallback strong {
+  display: none;
+}
+.tile.nativeFallback img.nativeIcon {
+  bottom: 0;
+  height: 70%;
+}
+[data-reduce="true"] .stage {
+  opacity: 1 !important;
+  filter: none !important;
+  transform: none !important;
+}
+[data-reduce="true"] dialog[data-exit="true"]::backdrop {
+  animation: none !important;
+}
+
+/* SteamGridDB artwork picker */
+.customizeTabs {
+  margin: 12px 0 10px;
+}
+.slotTabs {
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 12px;
+}
+.sgdbSearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.sgdbSearch input {
+  margin-top: 0 !important;
+}
+.sgdbGrid {
+  display: grid;
+  gap: 10px;
+  max-height: 52vh;
+  overflow: auto;
+  padding: 2px;
+}
+.sgdbGrid.poster {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sgdbGrid.hero,
+.sgdbGrid.logo {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sgdbCard {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0d1016;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.18s ease;
+}
+.sgdbCard:hover:enabled {
+  transform: scale(1.02);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+  background: #0d1016;
+}
+.sgdbCard.poster {
+  aspect-ratio: 2/3;
+}
+.sgdbCard.hero {
+  aspect-ratio: 16/9;
+}
+.sgdbCard.logo {
+  aspect-ratio: 16/7;
+  padding: 10px;
+  background:
+    repeating-conic-gradient(#12161f 0% 25%, #0b0e14 0% 50%) 0 0/14px 14px;
+}
+.sgdbCard img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.sgdbCard.logo img {
+  object-fit: contain;
+}
+.sgdbCard.busy img {
+  opacity: 0.4;
+}
+.sgdbOverlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #f5f7fa;
+  background: rgba(8, 9, 12, 0.45);
+}
+.sgdbMeta {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 12px 6px 5px;
+  font:
+    500 9px ui-monospace,
+    monospace;
+  letter-spacing: 0.03em;
+  color: #e4e9f2;
+  background: linear-gradient(transparent, rgba(8, 9, 12, 0.85));
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sgdbFooter {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sgdbStatus {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: #99ebbe;
+  font-size: 13px;
+}
