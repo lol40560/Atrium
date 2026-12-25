@@ -112,6 +112,9 @@ struct Session {
     missing_since: Option<Instant>,
     credited_on_missing: bool,
     grace_secs: u64,
+    dedicated_space: bool,
+    was_fullscreen: bool,
+    app_name_hint: Option<String>,
 }
 
 static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
@@ -378,7 +381,15 @@ pub fn flush() {
     let _ = super::write(&file(), &*ledger);
 }
 
-pub fn track(item: &Value) {
+pub fn parse_ps_line(line: &str) -> Option<(u32, &str)> {
+    let trimmed = line.trim_start();
+    let split = trimmed.find(|c: char| c.is_whitespace())?;
+    let pid = trimmed[..split].parse::<u32>().ok()?;
+    let cmd = trimmed[split..].trim_start();
+    (!cmd.is_empty()).then_some((pid, cmd))
+}
+
+pub fn track(item: &Value, dedicated_space: bool, was_fullscreen: bool) {
     let Some(path) = super::volumes::location(item) else {
         return;
     };
@@ -398,6 +409,14 @@ pub fn track(item: &Value) {
         native_handoff_rules(path, bundle_id)
     };
     let grace_secs = if wine { 6 } else { 20 };
+    let app_name_hint = if wine {
+        None
+    } else {
+        path.file_stem()
+            .and_then(|s| s.to_str())
+            .map(String::from)
+            .or_else(|| Some(title.clone()))
+    };
 
     let mut active = SESSIONS.lock().unwrap();
     if active.contains_key(&id) {
@@ -422,6 +441,9 @@ pub fn track(item: &Value) {
             missing_since: None,
             credited_on_missing: false,
             grace_secs,
+            dedicated_space,
+            was_fullscreen,
+            app_name_hint,
         },
     );
     drop(active);
@@ -437,7 +459,7 @@ pub fn track(item: &Value) {
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
             let Ok(out) = tokio::process::Command::new("/bin/ps")
-                .args(["-axww", "-o", "command="])
+                .args(["-axww", "-o", "pid=,command="])
                 .output()
                 .await
             else {
@@ -446,9 +468,12 @@ pub fn track(item: &Value) {
             if !out.status.success() {
                 continue;
             }
-            let lines = String::from_utf8_lossy(&out.stdout);
+            let text = String::from_utf8_lossy(&out.stdout);
+            let parsed_lines: Vec<(u32, &str)> = text.lines().filter_map(parse_ps_line).collect();
             let mut steam_ended = false;
             let mut dirty = false;
+            let mut promote_queue: Vec<(Option<u32>, Option<String>)> = Vec::new();
+            let mut return_info: Option<bool> = None;
             {
                 let mut active = SESSIONS.lock().unwrap();
                 let mut ledger = LEDGER.lock().unwrap();
@@ -456,15 +481,21 @@ pub fn track(item: &Value) {
                     if s.managed {
                         return true;
                     }
-                    if lines.lines().any(|cmd| matches_session(cmd, s)) {
+                    if let Some((matched_pid, _)) =
+                        parsed_lines.iter().find(|(_, cmd)| matches_session(cmd, s))
+                    {
                         s.missing_since = None;
                         s.credited_on_missing = false;
                         let row = ledger.entry(id.clone()).or_default();
                         if s.started.is_none() {
                             s.started = Some(Instant::now());
+                            s.pid = Some(*matched_pid);
                             row.session_count += 1;
                             row.last_session_seconds = 0;
                             dirty = true;
+                            if s.dedicated_space {
+                                promote_queue.push((Some(*matched_pid), s.app_name_hint.clone()));
+                            }
                         }
                         if s.started.unwrap().elapsed().as_secs() >= s.counted + 30 {
                             credit(row, s);
@@ -490,6 +521,9 @@ pub fn track(item: &Value) {
                             if s.wine || id.starts_with("mac:steam:") {
                                 steam_ended = true;
                             }
+                            if s.dedicated_space {
+                                return_info = Some(s.was_fullscreen);
+                            }
                         }
                         keep
                     }
@@ -498,27 +532,43 @@ pub fn track(item: &Value) {
                     let _ = super::write(&file(), &*ledger);
                 }
             }
+            for (pid, name_hint) in promote_queue {
+                crate::system::game_space::promote_to_dedicated_space(pid, name_hint);
+            }
             if dirty {
                 emit_updated();
             }
             if steam_ended {
                 spawn_steam_resync();
             }
-            if SESSIONS.lock().unwrap().values().all(|s| s.managed) {
+            let all_managed = SESSIONS.lock().unwrap().values().all(|s| s.managed);
+            let none_left = SESSIONS.lock().unwrap().is_empty();
+            if none_left {
+                if let (Some(was_full), Some(app)) = (return_info, APP.get()) {
+                    crate::system::game_space::return_to_atrium(app, was_full);
+                }
+            }
+            if all_managed {
                 break;
             }
         }
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn track_child(
     id: String,
     title: String,
     emulator_id: String,
     emulator_name: String,
     mut child: tokio::process::Child,
+    dedicated_space: bool,
+    was_fullscreen: bool,
 ) {
     let pid = child.id();
+    if dedicated_space {
+        crate::system::game_space::promote_to_dedicated_space(pid, Some(emulator_name.clone()));
+    }
     let prev_record = {
         let mut active = SESSIONS.lock().unwrap();
         let mut ledger = LEDGER.lock().unwrap();
@@ -540,6 +590,9 @@ pub fn track_child(
                 missing_since: None,
                 credited_on_missing: false,
                 grace_secs: 0,
+                dedicated_space,
+                was_fullscreen,
+                app_name_hint: Some(emulator_name.clone()),
             },
         );
         let row = ledger.entry(id.clone()).or_default();
@@ -568,6 +621,7 @@ pub fn track_child(
                 let fast_crash = launched_at.elapsed() < Duration::from_secs(3)
                     && exit_status.is_some_and(|s| !s.success());
                 let mut dirty = false;
+                let mut return_home = false;
                 {
                     let mut active = SESSIONS.lock().unwrap();
                     let mut ledger = LEDGER.lock().unwrap();
@@ -579,6 +633,9 @@ pub fn track_child(
                             credit(row, &mut s);
                             maybe_record_thermal(&id, s.counted);
                             dirty = true;
+                            if dedicated_space && active.is_empty() {
+                                return_home = true;
+                            }
                         }
                         if dirty {
                             let _ = super::write(&file(), &*ledger);
@@ -587,6 +644,11 @@ pub fn track_child(
                 }
                 if dirty {
                     emit_updated();
+                }
+                if return_home {
+                    if let Some(app) = APP.get() {
+                        crate::system::game_space::return_to_atrium(app, was_fullscreen);
+                    }
                 }
                 if fast_crash {
                     if let Some(app) = APP.get() {
@@ -699,6 +761,15 @@ mod tests {
             "steam.exe -applaunch 55",
             "/path/steamapps/common/a/"
         ));
+    }
+
+    #[test]
+    fn parses_ps_pid_and_command() {
+        assert_eq!(
+            parse_ps_line("  4242 /Applications/Roblox.app/Contents/MacOS/RobloxPlayer --arg"),
+            Some((4242, "/Applications/Roblox.app/Contents/MacOS/RobloxPlayer --arg"))
+        );
+        assert_eq!(parse_ps_line("badline"), None);
     }
 
     #[test]

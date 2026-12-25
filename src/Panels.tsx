@@ -8,7 +8,7 @@ import { MovieSettings } from "./Movies";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
-import { X, Search, ArrowUpRight, FolderOpen, Plus, Copy, Check, RotateCcw } from "lucide-react";
+import { X, Search, ArrowUpRight, FolderOpen, Plus, Copy, Check, RotateCcw, Play, Trash2 } from "lucide-react";
 import { useHardwareProfile } from "./Compat";
 import { type HubItem, type Env, type CompatibilityReport, type ResolutionOverride, sync, label } from "./library";
 import { forced, message, set, usePrefs } from "./runtime";
@@ -207,8 +207,49 @@ export function Settings({
   const p = usePrefs(),
     [custom, change] = useState(p.custom),
     [error, fail] = useState(""),
-    [diagCopied, setDiagCopied] = useState(false);
+    [diagCopied, setDiagCopied] = useState(false),
+    [cacheMsg, setCacheMsg] = useState("");
   const hw = useHardwareProfile(mock);
+  const storage = useQuery({
+    queryKey: ["storage-summary", mock],
+    staleTime: 15000,
+    queryFn: () =>
+      mock || !isTauri()
+        ? {
+            artworkBytes: 18_400_000,
+            metadataBytes: 2_100_000,
+            steamCacheBytes: 42_000_000,
+            totalBytes: 62_500_000,
+          }
+        : invoke<{
+            artworkBytes: number;
+            metadataBytes: number;
+            steamCacheBytes: number;
+            totalBytes: number;
+          }>("storage_summary"),
+  });
+  const fmtMb = (b: number) =>
+    b >= 1_000_000_000
+      ? (b / 1_000_000_000).toFixed(2) + " GB"
+      : b >= 1_000_000
+        ? (b / 1_000_000).toFixed(1) + " MB"
+        : b > 0
+          ? Math.max(1, Math.round(b / 1000)) + " KB"
+          : "0 MB";
+  async function clearCacheTarget(target: "artwork" | "metadata" | "steam_cache") {
+    setCacheMsg("");
+    if (mock || !isTauri()) {
+      setCacheMsg("Preview · Cache cleared.");
+      return;
+    }
+    try {
+      const freed = await invoke<number>("clear_caches", { targets: [target] });
+      setCacheMsg(`Freed ${fmtMb(freed)}.`);
+      void storage.refetch();
+    } catch (e) {
+      fail(message(e));
+    }
+  }
   const update = useQuery({
     queryKey: ["update-check", mock],
     enabled: !mock && isTauri(),
@@ -226,7 +267,7 @@ export function Settings({
     try {
       const report =
         mock || !isTauri()
-          ? `### Atrium Diagnostic Report\n- **Atrium:** v1.0.0\n- **Hardware:** ${hw?.summary || "Preview Mac"}\n- **Library:** ${counts?.crossoverGames || 0} CrossOver · ${counts?.nativeGames || 0} macOS Native · ${counts?.roms || 0} ROMs · ${counts?.movies || 0} Movies\n- **Flags:** Mock Library: Yes\n`
+          ? `### Atrium Diagnostic Report\n- **Atrium:** v1.1.0\n- **Hardware:** ${hw?.summary || "Preview Mac"}\n- **Library:** ${counts?.crossoverGames || 0} CrossOver · ${counts?.nativeGames || 0} macOS Native · ${counts?.roms || 0} ROMs · ${counts?.movies || 0} Movies\n- **Flags:** Mock Library: Yes\n`
           : await invoke<string>("diagnostic_report", {
               customCrossover: p.custom || null,
               customIina: p.iina || null,
@@ -297,6 +338,50 @@ export function Settings({
       </label>
       <LivingSettings mock={mock} />
       <EmulatorSettings mock={mock} refresh={refresh} />
+      <Collapsible title="Storage & Cache">
+        <p>
+          Safe cleanup — never touches game saves, bottle configs, or active
+          downloads.
+        </p>
+        <div className="row compactRow">
+          <span>Artwork cache</span>
+          <small>{fmtMb(storage.data?.artworkBytes || 0)}</small>
+        </div>
+        <button
+          className="wide"
+          onClick={() => void clearCacheTarget("artwork")}
+        >
+          <Trash2 size={14} />
+          Clear Artwork Cache
+        </button>
+        <div className="row compactRow" style={{ marginTop: 10 }}>
+          <span>Metadata &amp; compat cache</span>
+          <small>{fmtMb(storage.data?.metadataBytes || 0)}</small>
+        </div>
+        <button
+          className="wide"
+          onClick={() => void clearCacheTarget("metadata")}
+        >
+          <Trash2 size={14} />
+          Clear Metadata Cache
+        </button>
+        <div className="row compactRow" style={{ marginTop: 10 }}>
+          <span>Steam HTTP cache</span>
+          <small>{fmtMb(storage.data?.steamCacheBytes || 0)}</small>
+        </div>
+        <button
+          className="wide"
+          onClick={() => void clearCacheTarget("steam_cache")}
+        >
+          <Trash2 size={14} />
+          Clear Steam HTTP Cache
+        </button>
+        {cacheMsg && (
+          <p className="compatStatusMsg" role="status">
+            {cacheMsg}
+          </p>
+        )}
+      </Collapsible>
       <ArtSettings mock={mock} />
       {!mock && (
         <>
@@ -340,7 +425,7 @@ export function Settings({
       <section className="aboutBox">
         <h3>About &amp; Diagnostics</h3>
         <p>
-          Atrium v{update.data?.currentVersion || "1.0.0"}
+          Atrium v{update.data?.currentVersion || "1.1.0"}
           {hw ? ` · ${hw.summary}` : ""}
         </p>
         {update.data?.updateAvailable && update.data.releaseUrl && (
@@ -400,11 +485,42 @@ export function BottleSettingsDrawer({
   refresh,
   scope,
   compatSummary,
-}: Shared & { game: HubItem; scope: string; compatSummary?: CompatibilityReport }) {
+  onPlay,
+}: Shared & {
+  game: HubItem;
+  scope: string;
+  compatSummary?: CompatibilityReport;
+  onPlay?: () => void;
+}) {
   const p = usePrefs(),
     cx = game.crossoverMeta,
     name = cx?.bottleName,
     custom = p.custom;
+  const displayQuery = useQuery({
+    queryKey: ["display-info", mock],
+    enabled: !!cx,
+    staleTime: 60000,
+    queryFn: () =>
+      mock || !isTauri()
+        ? {
+            width: 2560,
+            height: 1664,
+            refreshHz: 60,
+            isRetina: true,
+            label: "2560×1664 Retina · 60Hz",
+            recommendedWidth: 1920,
+            recommendedHeight: 1200,
+          }
+        : invoke<{
+            width: number;
+            height: number;
+            refreshHz?: number | null;
+            isRetina: boolean;
+            label: string;
+            recommendedWidth: number;
+            recommendedHeight: number;
+          } | null>("display_info"),
+  });
   const savedRes = p.resolutions[scope] || {};
   const [resPreset, setResPreset] = useState(() => presetKeyFor(savedRes));
   const [customW, setCustomW] = useState(savedRes.width ? String(savedRes.width) : "1920");
@@ -563,6 +679,16 @@ export function BottleSettingsDrawer({
             </button>
           </div>
         )}
+        {onPlay && !game.appMissing && (
+          <button
+            className="wide primary"
+            disabled={!!game.offlineDrive}
+            onClick={onPlay}
+          >
+            <Play size={16} fill="currentColor" />
+            Play
+          </button>
+        )}
         <button
           className="wide"
           onClick={() => set({ pins: { ...p.pins, [scope]: !game.pinned } })}
@@ -572,13 +698,36 @@ export function BottleSettingsDrawer({
         {cx && (
           <>
             <h3>Display &amp; Resolution</h3>
+            {displayQuery.data && (
+              <p>
+                Detected display: <code>{displayQuery.data.label}</code> ·
+                Recommended:{" "}
+                <code>
+                  {displayQuery.data.recommendedWidth}×
+                  {displayQuery.data.recommendedHeight}
+                </code>
+              </p>
+            )}
             <label className="row">
               Resolution
               <select
                 value={resPreset}
                 onChange={(e) => setResPreset(e.target.value)}
               >
-                {RES_PRESETS.map((r) => (
+                {displayQuery.data && (
+                  <option
+                    value={`${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`}
+                  >
+                    Recommended ({displayQuery.data.recommendedWidth}×
+                    {displayQuery.data.recommendedHeight})
+                  </option>
+                )}
+                {RES_PRESETS.filter(
+                  (r) =>
+                    !displayQuery.data ||
+                    r.value !==
+                      `${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`,
+                ).map((r) => (
                   <option key={r.value} value={r.value}>
                     {r.label}
                   </option>

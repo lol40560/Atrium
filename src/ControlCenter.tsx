@@ -42,11 +42,25 @@ type Output = { id: number; name: string; active: boolean };
 type Pad = { name: string; battery: number | null };
 export function useDevices(mock: boolean, connected: boolean) {
   const client = useQueryClient();
+  const [focused, setFocused] = useState(
+    () => !document.hidden && document.hasFocus(),
+  );
+  useEffect(() => {
+    const sync = () => setFocused(!document.hidden && document.hasFocus());
+    window.addEventListener("focus", sync);
+    window.addEventListener("blur", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("blur", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
   const drives = useQuery({
     queryKey: ["volumes"],
     enabled: !mock,
     queryFn: () => invoke<string[]>("mounted_volumes"),
-    refetchInterval: 2000,
+    refetchInterval: !mock && focused ? 2000 : false,
     refetchOnWindowFocus: true,
   });
   const last = useRef<string | undefined>(undefined);
@@ -112,7 +126,7 @@ export function useDevices(mock: boolean, connected: boolean) {
     queryKey: ["network", mock, mock ? demoNetworkOffline : false],
     queryFn: () =>
       mock ? !demoNetworkOffline : invoke<boolean>("network_online"),
-    refetchInterval: mock ? false : 15000,
+    refetchInterval: !mock && focused ? 15000 : false,
     refetchOnWindowFocus: true,
     staleTime: mock ? Infinity : 10000,
   });
@@ -122,7 +136,7 @@ export function useDevices(mock: boolean, connected: boolean) {
       mock
         ? [{ name: "DualSense Wireless Controller", battery: 78 }]
         : invoke<Pad[]>("controllers"),
-    refetchInterval: mock ? false : 60000,
+    refetchInterval: !mock && focused ? 60000 : false,
     refetchOnWindowFocus: true,
   });
   const playtime = useQuery({
@@ -138,7 +152,7 @@ export function useDevices(mock: boolean, connected: boolean) {
             "emu:switch:zelda-totk": { totalSeconds: 65520 },
           }
         : invoke("playtime"),
-    refetchInterval: mock ? false : 30000,
+    refetchInterval: !mock && focused ? 30000 : false,
     refetchOnWindowFocus: true,
   });
   return {
@@ -549,6 +563,19 @@ export function LivingSettings({ mock }: { mock: boolean }) {
           onChange={(e) => set({ autoConsole: e.target.checked })}
         />
       </label>
+      <label className="row">
+        Launch games in a dedicated Space
+        <input
+          type="checkbox"
+          checked={p.dedicatedGameSpace}
+          onChange={(e) => set({ dedicatedGameSpace: e.target.checked })}
+        />
+      </label>
+      <p>
+        Moves windowed games into their own macOS fullscreen Space and returns
+        to Atrium automatically when the game closes (requires Accessibility
+        permission if prompted).
+      </p>
       <label>
         Ambient Mode after
         <select

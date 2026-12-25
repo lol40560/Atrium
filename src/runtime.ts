@@ -19,6 +19,7 @@ export type Slot = "poster" | "hero" | "logo";
 type Prefs = {
   reduce: boolean;
   autoConsole: boolean;
+  dedicatedGameSpace: boolean;
   idleMinutes: number;
   focusOn: string;
   focusOff: string;
@@ -60,6 +61,7 @@ export const usePrefs = create<Prefs>()(
       folders: [],
       reduce: false,
       autoConsole: false,
+      dedicatedGameSpace: true,
       idleMinutes: 4,
       focusOn: "",
       focusOff: "",

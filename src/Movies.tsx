@@ -216,8 +216,10 @@ export function MovieSettings() {
         </div>
       ))}
       <p>
-        Keys stay in macOS Keychain. TMDB receives movie titles and years for
-        matching. OpenSubtitles is contacted only when you request subtitles.
+        Optional — Atrium automatically fetches movie posters via local sidecars,
+        Apple iTunes, and QuickLook even without a TMDB key. Auto-Find Subtitles
+        uses free zero-key sources first; OpenSubtitles is only an optional
+        fallback. Keys stay in macOS Keychain.
       </p>
       <button
         className="wide primary"
@@ -289,7 +291,13 @@ export function useProbe(movie: Movie | undefined, mock: boolean) {
     enabled: !!movie && !movie.offlineDrive && !mock,
     staleTime: 3600000,
     queryFn: () =>
-      invoke<Meta & { width?: number; height?: number }>("probe_movie", {
+      invoke<
+        Meta & {
+          width?: number;
+          height?: number;
+          embeddedSubtitles?: Movie["movieMeta"]["embeddedSubtitles"];
+        }
+      >("probe_movie", {
         id: movie?.id,
       }),
   });
@@ -303,6 +311,7 @@ export function useProbe(movie: Movie | undefined, mock: boolean) {
         data?.resolution || (data?.height ? data.height + "p" : m.resolution),
       codec: data?.codec || m.codec,
       runtimeMinutes: data?.runtimeMinutes || m.runtimeMinutes,
+      embeddedSubtitles: data?.embeddedSubtitles || m.embeddedSubtitles,
     },
   };
 }
@@ -339,6 +348,8 @@ export function MovieInfo({ movie }: { movie: Movie }) {
 }
 export function chosen(movie: Movie) {
   const track = usePrefs.getState().tracks[movie.id];
+  if (!track) return "";
+  if (track.startsWith("sid:")) return track;
   return movie.movieMeta.subtitlePaths.includes(track) ? track : "";
 }
 function choose(id: string, path: string) {
@@ -376,6 +387,25 @@ export function MoviePanel({
   mock: boolean;
 }) {
   const m = movie.movieMeta;
+  const client = useQueryClient();
+  const [importMsg, setImportMsg] = useState("");
+  async function importSub() {
+    setImportMsg("");
+    if (mock) {
+      setImportMsg("Preview · Subtitle importer opens in the desktop app.");
+      return;
+    }
+    try {
+      const saved = await invoke<string>("import_subtitle", { id: movie.id });
+      choose(movie.id, saved);
+      await client.invalidateQueries({ queryKey: ["movies"] });
+      setImportMsg("Imported · " + saved.split("/").pop());
+    } catch (e) {
+      const msg = message(e);
+      if (msg !== "CANCELLED") setImportMsg(msg);
+    }
+  }
+  const embedded = m.embeddedSubtitles || [];
   return (
     <div className="moviePanel">
       {movie.artwork.heroUrl && <img src={movie.artwork.heroUrl} alt="" />}
@@ -387,6 +417,12 @@ export function MoviePanel({
           onChange={(e) => choose(movie.id, e.target.value)}
         >
           <option value="">Automatic · IINA</option>
+          {embedded.map((sub) => (
+            <option value={`sid:${sub.sid}`} key={`sid:${sub.sid}`}>
+              Embedded · {sub.language}
+              {sub.title ? ` (${sub.title})` : ""}
+            </option>
+          ))}
           {m.subtitlePaths.map((path, i) => (
             <option value={path} key={path}>
               {m.languages[i]} · {path.split("/").pop()}
@@ -402,10 +438,18 @@ export function MoviePanel({
         <Search size={17} />
         {busy ? "Searching…" : "Auto-Find Subtitles"}
       </button>
-      <p className="mt-3">OpenSubtitles · zh-TW → zh-CN → English</p>
-      {status && (
+      <button
+        className="wide"
+        disabled={!!movie.offlineDrive || !!m.downloading}
+        onClick={() => void importSub()}
+      >
+        <Subtitles size={17} />
+        Import Subtitle (.srt / .ass)
+      </button>
+      <p className="mt-3">Zero-key multi-source · zh-TW → zh-CN → English</p>
+      {(importMsg || status) && (
         <p className="trackStatus" role="status">
-          {status}
+          {importMsg || status}
         </p>
       )}
       {m.downloading ? (

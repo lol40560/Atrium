@@ -163,9 +163,228 @@ async fn lookup(entry: &Entry, token: &str) -> Result<Value> {
     }
     Ok(zh)
 }
+pub fn cached_imdb_id(entry: &Entry) -> Option<String> {
+    let data = cached(&paths(entry).0)?;
+    data["imdb_id"]
+        .as_str()
+        .filter(|s| s.starts_with("tt"))
+        .map(String::from)
+}
+
+fn copy_image_to_cache(src: &Path, cache_dir: &Path, key_name: &str) -> Option<PathBuf> {
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .filter(|s| matches!(s.as_str(), "jpg" | "jpeg" | "png" | "webp"))?;
+    let dest = cache_dir.join(format!("{key_name}.{ext}"));
+    if dest.is_file() {
+        return Some(dest);
+    }
+    let data = fs::read(src).ok()?;
+    if data.is_empty() || data.len() > 20_000_000 {
+        return None;
+    }
+    write_cache(&dest, &data).ok()?;
+    Some(dest)
+}
+
+pub fn find_local_sidecars(movie_path: &Path) -> (Option<PathBuf>, Option<PathBuf>) {
+    let Some(dir) = movie_path.parent() else {
+        return (None, None);
+    };
+    let stem = movie_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_owned();
+    let exts = ["jpg", "jpeg", "png", "webp"];
+    let find_first = |names: &[String]| -> Option<PathBuf> {
+        for base in names {
+            for ext in exts {
+                let candidate = dir.join(format!("{base}.{ext}"));
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        None
+    };
+    let poster_names = vec![
+        format!("{stem}-poster"),
+        stem.clone(),
+        "poster".into(),
+        "folder".into(),
+        "cover".into(),
+    ];
+    let hero_names = vec![
+        format!("{stem}-fanart"),
+        format!("{stem}-backdrop"),
+        "fanart".into(),
+        "backdrop".into(),
+    ];
+    (find_first(&poster_names), find_first(&hero_names))
+}
+
+pub fn parse_itunes_movie(val: &Value, title: &str, year: Option<&str>) -> Option<Value> {
+    let results = val.get("results")?.as_array()?;
+    let norm = |s: &str| {
+        s.to_ascii_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .collect::<String>()
+    };
+    let target = norm(title);
+    let target_year = year.and_then(|y| y.parse::<i32>().ok());
+    let mut best: Option<(i32, &Value)> = None;
+    for r in results {
+        let name = r.get("trackName").and_then(|v| v.as_str()).unwrap_or("");
+        if name.is_empty() {
+            continue;
+        }
+        let mut score = 0i32;
+        let n = norm(name);
+        if n == target && !target.is_empty() {
+            score += 10;
+        } else if !target.is_empty() && n.contains(&target) {
+            score += 5;
+        }
+        if let (Some(ty), Some(ry)) = (
+            target_year,
+            r.get("releaseDate")
+                .and_then(|v| v.as_str())
+                .and_then(|s| s.get(..4))
+                .and_then(|s| s.parse::<i32>().ok()),
+        ) {
+            if ry == ty {
+                score += 8;
+            } else if (ry - ty).abs() == 1 {
+                score += 3;
+            }
+        }
+        if r.get("artworkUrl100").and_then(|v| v.as_str()).is_some() {
+            score += 2;
+        }
+        if best.as_ref().is_none_or(|(bs, _)| score > *bs) {
+            best = Some((score, r));
+        }
+    }
+    let hit = best?.1;
+    let artwork = hit
+        .get("artworkUrl100")
+        .and_then(|v| v.as_str())
+        .map(|u| u.replace("100x100bb", "600x900bb"))?;
+    let runtime = hit
+        .get("trackTimeMillis")
+        .and_then(|v| v.as_u64())
+        .map(|ms| (ms as f64 / 60000.0).round() as u64);
+    Some(json!({
+        "itunesId": hit["trackId"],
+        "title": hit["trackName"],
+        "overview": hit["longDescription"].as_str().or_else(|| hit["shortDescription"].as_str()),
+        "release_date": hit["releaseDate"],
+        "runtime": runtime,
+        "itunes_artwork": artwork,
+    }))
+}
+
+async fn lookup_itunes(entry: &Entry, cache_dir: &Path) -> Option<(Value, Option<PathBuf>)> {
+    for country in ["tw", "us"] {
+        let resp = CLIENT
+            .get("https://itunes.apple.com/search")
+            .query(&[
+                ("media", "movie"),
+                ("entity", "movie"),
+                ("country", country),
+                ("term", entry.title.as_str()),
+                ("limit", "5"),
+            ])
+            .send()
+            .await
+            .ok()?;
+        if !resp.status().is_success() {
+            continue;
+        }
+        let val: Value = resp.json().await.ok()?;
+        let Some(hit) = parse_itunes_movie(&val, &entry.title, entry.movie_meta.year.as_deref())
+        else {
+            continue;
+        };
+        let art_url = hit["itunes_artwork"].as_str()?;
+        let tid = hit["itunesId"].as_u64().unwrap_or(0);
+        let art_path = cache_dir.join(format!("itunes-{tid}.jpg"));
+        let poster = if art_path.is_file() {
+            Some(art_path)
+        } else if let Ok(img_bytes) = bytes(CLIENT.get(art_url), "iTunes", 8_000_000).await {
+            if img_bytes.starts_with(b"\xff\xd8\xff") || img_bytes.starts_with(b"\x89PNG") {
+                let _ = write_cache(&art_path, &img_bytes);
+                Some(art_path)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        return Some((hit, poster));
+    }
+    None
+}
+
+async fn quicklook_thumbnail(movie_path: &Path, cache_dir: &Path, key_hash: &str) -> Option<PathBuf> {
+    if !movie_path.is_file() {
+        return None;
+    }
+    let dest = cache_dir.join(format!("ql-{key_hash}.png"));
+    if dest.is_file() {
+        return Some(dest);
+    }
+    let tmp = tempfile::tempdir().ok()?;
+    let tmp_dir = tmp.path().to_owned();
+    let movie = movie_path.to_owned();
+    let status = tokio::time::timeout(
+        Duration::from_secs(5),
+        tokio::process::Command::new("/usr/bin/qlmanage")
+            .args(["-t", "-s", "960", "-o"])
+            .arg(&tmp_dir)
+            .arg(&movie)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    if !status.success() {
+        return None;
+    }
+    let generated = fs::read_dir(&tmp_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .find(|e| e.path().extension().is_some_and(|x| x == "png"))?
+        .path();
+    let data = fs::read(&generated).ok()?;
+    if !data.starts_with(b"\x89PNG") {
+        return None;
+    }
+    write_cache(&dest, &data).ok()?;
+    Some(dest)
+}
+
 pub async fn metadata(entry: &Entry) -> Result<Value> {
     let _permit = LIMIT.acquire().await.unwrap();
     let (path, dir) = paths(entry);
+    let key_hash = hash(&entry.id);
+
+    // Layer 0: Local sidecar artwork beside the movie file
+    let (local_poster_src, local_hero_src) = find_local_sidecars(&entry.movie_meta.file_path);
+    let local_poster = local_poster_src
+        .as_deref()
+        .and_then(|p| copy_image_to_cache(p, &dir, &format!("local-poster-{key_hash}")));
+    let local_hero = local_hero_src
+        .as_deref()
+        .and_then(|p| copy_image_to_cache(p, &dir, &format!("local-hero-{key_hash}")));
+
     let existing = cached(&path);
     let fresh = path
         .metadata()
@@ -173,30 +392,70 @@ pub async fn metadata(entry: &Entry) -> Result<Value> {
         .and_then(|m| m.modified().ok())
         .and_then(|d| d.elapsed().ok())
         .is_some_and(|age| age < Duration::from_secs(86400 * 14));
-    let data = if fresh && existing.is_some() {
+
+    // Layer 1: TMDB (when key is configured)
+    let token = key(TMDB).unwrap_or_default();
+    let mut data = if fresh && existing.is_some() && existing.as_ref().is_some_and(|v| v.get("itunesId").is_none()) {
         existing.unwrap_or_default()
-    } else {
-        let token = key(TMDB)?;
-        if token.is_empty() {
-            existing.unwrap_or_default()
-        } else {
-            match lookup(entry, &token).await {
-                Ok(v) => {
-                    if !v.is_null() {
-                        write_cache(&path, &serde_json::to_vec(&v).unwrap())
-                            .map_err(|_| "Movie cache is not writable.")?
-                    }
-                    v
+    } else if !token.is_empty() {
+        match lookup(entry, &token).await {
+            Ok(v) => {
+                if !v.is_null() {
+                    let _ = write_cache(&path, &serde_json::to_vec(&v).unwrap());
                 }
-                Err(e) => existing.ok_or(e)?,
+                v
+            }
+            Err(_) => existing.unwrap_or_default(),
+        }
+    } else {
+        existing.unwrap_or_default()
+    };
+
+    let mut poster = local_poster;
+    let mut hero = local_hero;
+
+    if !data.is_null() && data.get("itunesId").is_none() {
+        if poster.is_none() {
+            poster = image(&dir, &data["poster_path"], "w500").await;
+        }
+        if hero.is_none() {
+            hero = image(&dir, &data["backdrop_path"], "w1280").await;
+        }
+    }
+
+    // Layer 2: Zero-key Apple iTunes Movie Search fallback
+    if poster.is_none() {
+        if let Some((itunes_data, itunes_poster)) = lookup_itunes(entry, &dir).await {
+            if data.is_null() {
+                let _ = write_cache(&path, &serde_json::to_vec(&itunes_data).unwrap());
+                data = itunes_data;
+            }
+            poster = itunes_poster;
+            if hero.is_none() {
+                hero = poster.clone();
             }
         }
-    };
-    if data.is_null() {
-        return Ok(data);
     }
-    let poster = image(&dir, &data["poster_path"], "w500").await;
-    let hero = image(&dir, &data["backdrop_path"], "w1280").await;
+
+    // Layer 3: Offline macOS QuickLook thumbnail fallback
+    if poster.is_none() && hero.is_none() {
+        if let Some(ql) = quicklook_thumbnail(&entry.movie_meta.file_path, &dir, &key_hash).await {
+            poster = Some(ql.clone());
+            hero = Some(ql);
+        }
+    }
+
+    if data.is_null() {
+        if poster.is_none() && hero.is_none() {
+            return Ok(Value::Null);
+        }
+        return Ok(json!({
+            "title": entry.title,
+            "year": entry.movie_meta.year,
+            "hero": hero,
+            "poster": poster,
+        }));
+    }
     Ok(view(&data, hero, poster))
 }
 pub fn offline_metadata(row: &Value) -> Value {
@@ -245,7 +504,7 @@ fn candidate(data: &Value) -> Option<(u64, &'static str)> {
     }
     None
 }
-fn save_srt(movie: &Path, lang: &str, body: &[u8]) -> Result<PathBuf> {
+pub(crate) fn save_srt(movie: &Path, lang: &str, body: &[u8]) -> Result<PathBuf> {
     if !movie.is_file() || movie.is_symlink() {
         return Err("Movie unavailable.".into());
     }
@@ -396,5 +655,35 @@ mod tests {
         assert_eq!(v["title"], "異星入境");
         assert_eq!(v["overview"], "Description");
         assert_eq!(v["runtime"], 116)
+    }
+    #[test]
+    fn parses_itunes_movie_and_sidecars() {
+        let payload = json!({
+            "results": [
+                {
+                    "trackId": 12345,
+                    "trackName": "Arrival",
+                    "releaseDate": "2016-11-11T08:00:00Z",
+                    "trackTimeMillis": 6960000,
+                    "longDescription": "Linguist communicates with aliens.",
+                    "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg"
+                }
+            ]
+        });
+        let hit = parse_itunes_movie(&payload, "Arrival", Some("2016")).unwrap();
+        assert_eq!(hit["title"], "Arrival");
+        assert_eq!(hit["runtime"], 116);
+        assert!(hit["itunes_artwork"].as_str().unwrap().contains("600x900bb"));
+
+        let tmp = tempfile::tempdir().unwrap();
+        let movie = tmp.path().join("MyFilm.mkv");
+        let poster = tmp.path().join("poster.jpg");
+        let fanart = tmp.path().join("MyFilm-fanart.png");
+        fs::write(&movie, b"").unwrap();
+        fs::write(&poster, b"jpg").unwrap();
+        fs::write(&fanart, b"png").unwrap();
+        let (p, h) = find_local_sidecars(&movie);
+        assert_eq!(p, Some(poster));
+        assert_eq!(h, Some(fanart));
     }
 }

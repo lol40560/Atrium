@@ -266,6 +266,12 @@ export interface BaseItem {
     added?: number;
     originalTitle?: string;
     downloading?: boolean;
+    embeddedSubtitles?: {
+      sid: number;
+      language: string;
+      title: string;
+      codec: string;
+    }[];
   };
 }
 type Specific<K extends HubItemKind, F extends keyof BaseItem> = BaseItem & {

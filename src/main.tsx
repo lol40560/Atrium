@@ -294,7 +294,11 @@ function App({ reduce }: { reduce: boolean }) {
     timer = useRef<number>(0),
     toast = useRef<number>(0),
     pending = useRef(new Set<string>());
-  const [warning, warn] = useState<HubItem | null>(null);
+  const [warning, warn] = useState<{
+    item: HubItem;
+    highMem: boolean;
+    lowPower: boolean;
+  } | null>(null);
   const [liveSteamStates, setLiveSteamStates] = useState<
     Record<string, SteamAppState>
   >({});
@@ -757,13 +761,16 @@ function App({ reduce }: { reduce: boolean }) {
     }
     if (g.crossoverMeta && !confirmed) {
       checking.current = true;
-      const high = mock
-        ? p.demoPressure
-        : await invoke<boolean>("high_pressure").catch(() => false);
+      const [highMem, lowPower] = mock
+        ? [p.demoPressure, false]
+        : await Promise.all([
+            invoke<boolean>("high_pressure").catch(() => false),
+            invoke<boolean>("low_power_mode").catch(() => false),
+          ]);
       checking.current = false;
-      if (high) {
+      if (highMem || lowPower) {
         open(null);
-        warn(g);
+        warn({ item: g, highMem, lowPower });
         return;
       }
     }
@@ -808,13 +815,17 @@ function App({ reduce }: { reduce: boolean }) {
       ) {
         await maybeAutoPauseSpotify();
       }
-      if (!mock && g.kind === "local_movie")
+      if (!mock && g.kind === "local_movie") {
+        const picked = chosen(g);
+        const isEmbedded = picked.startsWith("sid:");
         await invoke("play_movie", {
           id: g.id,
           custom: p.iina,
           config: p.watchConfig,
-          subtitle: chosen(g) || null,
+          subtitle: isEmbedded || !picked ? null : picked,
+          embeddedSid: isEmbedded ? Number(picked.slice(4)) : null,
         });
+      }
       else if (!mock && g.kind === "streaming_web") await launchStream(g);
       else if (!mock)
         await invoke("launch", {
@@ -822,6 +833,7 @@ function App({ reduce }: { reduce: boolean }) {
           custom: p.custom,
           env: p.overrides[id] || {},
           resolution: g.crossoverMeta ? p.resolutions[id] || null : null,
+          dedicatedSpace: p.dedicatedGameSpace,
           romOverride: g.kind === "emulator_rom" ? p.romOverrides[id] : undefined,
           emulatorOverrides:
             g.kind === "emulator_rom" ? p.emulatorOverrides : undefined,
@@ -1096,7 +1108,8 @@ function App({ reduce }: { reduce: boolean }) {
     }
     window.addEventListener("keydown", key);
     let last = "";
-    const poll = setInterval(() => {
+    let poll: number | undefined;
+    const pollStep = () => {
       if (document.hidden || !document.hasFocus()) return;
       const g = Array.from(navigator.getGamepads?.() || []).find(Boolean);
       connect(!!g);
@@ -1153,9 +1166,26 @@ function App({ reduce }: { reduce: boolean }) {
         else dispatch.current(k);
       }
       last = k;
-    }, 80);
+    };
+    const syncPoll = () => {
+      if (document.hidden || !document.hasFocus()) {
+        if (poll !== undefined) {
+          clearInterval(poll);
+          poll = undefined;
+        }
+      } else if (poll === undefined) {
+        poll = window.setInterval(pollStep, 80);
+      }
+    };
+    syncPoll();
+    window.addEventListener("focus", syncPoll);
+    window.addEventListener("blur", syncPoll);
+    document.addEventListener("visibilitychange", syncPoll);
     return () => {
-      clearInterval(poll);
+      if (poll !== undefined) clearInterval(poll);
+      window.removeEventListener("focus", syncPoll);
+      window.removeEventListener("blur", syncPoll);
+      document.removeEventListener("visibilitychange", syncPoll);
       for (const event of pointerEvents)
         window.removeEventListener(event, pointer, true);
       root.removeAttribute("data-pointer");
@@ -1271,11 +1301,24 @@ function App({ reduce }: { reduce: boolean }) {
           highlight(slot);
           focus(g);
         }}
-        onClick={() => {
-          if (g.movieMeta) {
-            focus(g);
+        onClick={(e) => {
+          highlight(slot);
+          focus(g);
+          if (tab === "Games" || gallery || g.movieMeta) {
             open("detail");
-          } else void play(g);
+            return;
+          }
+          // Mouse / trackpad clicks select into the Hero stage without launching.
+          if (e.detail > 0) {
+            if (window.scrollY > 40) {
+              window.scrollTo({
+                top: 0,
+                behavior: reduce ? "instant" : "smooth",
+              });
+            }
+            return;
+          }
+          void play(g);
         }}
       >
         <span className={dimmed ? "frame disconnected" : "frame"}>
@@ -2198,14 +2241,38 @@ function App({ reduce }: { reduce: boolean }) {
             transition={SPRING_OVERLAY}
           >
             <span>
-              Memory pressure is high — closing heavy browser tabs or dev tools
-              may improve FPS.
+              {warning.highMem && warning.lowPower
+                ? "Memory pressure is high and macOS Low Power Mode is on — performance may be throttled."
+                : warning.lowPower
+                  ? "macOS Low Power Mode is on — disable it in System Settings for full GPU speed."
+                  : "Memory pressure is high — closing heavy browser tabs or dev tools may improve FPS."}
             </span>
+            {warning.highMem && !mode.enabled && p.workApps.length > 0 && (
+              <button
+                className="primary"
+                onClick={() => {
+                  const target = warning.item;
+                  warn(null);
+                  void (async () => {
+                    await mode.toggle(true);
+                    await new Promise((r) => setTimeout(r, 1200));
+                    await play(target, true);
+                  })();
+                }}
+              >
+                Close Work Apps &amp; Launch
+              </button>
+            )}
             <button
-              className="primary"
+              className={
+                warning.highMem && !mode.enabled && p.workApps.length > 0
+                  ? "glass"
+                  : "primary"
+              }
               onClick={() => {
+                const target = warning.item;
                 warn(null);
-                void play(warning, true);
+                void play(target, true);
               }}
             >
               Launch Anyway
@@ -2443,6 +2510,7 @@ function App({ reduce }: { reduce: boolean }) {
                 scope={scope(game.id)}
                 compatSummary={compatSummaries[game.id]}
                 refresh={shared.refresh}
+                onPlay={() => void play(game)}
               />
             ) : (
               game && (
@@ -2452,6 +2520,7 @@ function App({ reduce }: { reduce: boolean }) {
                   game={game}
                   scope={scope(game.id)}
                   compatSummary={compatSummaries[game.id]}
+                  onPlay={() => void play(game)}
                 />
               )
             )}

@@ -118,16 +118,20 @@ async fn pick_app() -> Result<Option<PathBuf>, String> {
 }
 #[tauri::command]
 async fn launch(
+    window: tauri::WebviewWindow,
     app_handle: tauri::AppHandle,
     state: State<'_, Runtime>,
     id: String,
     custom: String,
     env: Settings,
     resolution: Option<crossover::resolution::ResolutionConfig>,
+    dedicated_space: Option<bool>,
     rom_override: Option<emulators::RomLaunchOverride>,
     emulator_overrides: Option<HashMap<String, emulators::presets::EmulatorOverride>>,
     custom_emulators: Option<Vec<emulators::presets::CustomEmulatorPreset>>,
 ) -> Result<(), String> {
+    let use_dedicated_space = dedicated_space.unwrap_or(true);
+    let was_fullscreen = window.is_fullscreen().unwrap_or(false);
     let item = state.game(&id)?;
     if item["appMissing"].as_bool() == Some(true) {
         return Err("App not found on disk. Relocate or remove it from Details.".into());
@@ -178,6 +182,8 @@ async fn launch(
                     launched.emulator_id,
                     launched.emulator_name,
                     launched.child,
+                    use_dedicated_space,
+                    was_fullscreen,
                 );
                 Ok(())
             }
@@ -226,7 +232,7 @@ async fn launch(
     if result.is_err() {
         state.launches.lock().unwrap().remove(&id);
     } else {
-        storage::playtime::track(&item);
+        storage::playtime::track(&item, use_dedicated_space, was_fullscreen);
         if is_crossover {
             state.wake_steam_poller();
             if let Some((_, bottle_name, app_id)) = args {
@@ -413,6 +419,10 @@ fn main() {
                 system::workspace::list_running_user_apps,
                 system::workspace::restore_work_apps,
                 system::network::network_online,
+                system::optimize::low_power_mode,
+                system::optimize::display_info,
+                system::optimize::storage_summary,
+                system::optimize::clear_caches,
                 system::updater::check_for_updates,
                 system::updater::open_release_url,
                 system::diagnostics::environment_check,
@@ -427,6 +437,7 @@ fn main() {
                 movies::probe_movie,
                 movies::play_movie,
                 movies::find_subtitles,
+                movies::import_subtitle,
                 streaming::safari_apps,
                 streaming::launch_stream,
                 scan,

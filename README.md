@@ -21,10 +21,12 @@ Atrium is currently distributed as an **unsigned indie build** (no paid Apple De
 
 ---
 
-## Features (v1.0)
+## Features (v1.1)
 
+- **Click-to-Select Card UX:** Clicking a card with mouse/trackpad on `Home` or `Media` selects it into the Hero preview without accidentally launching; press Hero **`Play` / `Launch` / `Resume`** to launch (on `Games`, clicking opens the detail drawer with an explicit **`Play`** button). Keyboard `Enter` and controller `A` launch immediately.
 - **Games Hub:** CrossOver Steam bottles (with external SSD `dosdevices` resolution), native macOS Steam & `.app` games, and retro emulator ROMs (`Dolphin`, `PCSX2`, `PPSSPP`, `Ryujinx`, `RetroArch`, and custom presets).
-- **Per-Game Resolution & Retina Mode:** Preset/custom resolution, display mode (`Fullscreen` / `Borderless` / `Windowed`), extra launch args, automatic Unreal Engine `GameUserSettings.ini` patching (fixes Hogwarts Legacy & UE4/UE5 resolution locks), and bottle-level **High Resolution Mode (Retina)** toggle.
+- **Per-Game Resolution & Retina Mode:** Preset/custom resolution (with **display-aware Recommended resolution**), display mode (`Fullscreen` / `Borderless` / `Windowed`), extra launch args, automatic Unreal Engine `GameUserSettings.ini` patching (fixes Hogwarts Legacy & UE4/UE5 resolution locks), and bottle-level **High Resolution Mode (Retina)** toggle.
+- **System Optimizations:** Dedicated Game Space (auto-promotes windowed games into their own macOS fullscreen Space and returns to Atrium on exit), zero-polling sleep when unfocused/gaming, Low Power Mode detection warning, 1-click **`Close Work Apps & Launch`** on high memory pressure, and **`Settings → Storage & Cache`** safe cleanup tool.
 - **Live State Engine & Smart Guards:**
   - Live Steam download/update progress bars (`Downloading`, `Installing`, `Update Paused`, `Update Required`) via lightweight `appmanifest_*.acf` polling.
   - Zero-API-key Steam playtime & `LastPlayed` sync directly from local `loginusers.vdf` and `localconfig.vdf`.
@@ -34,7 +36,7 @@ Atrium is currently distributed as an **unsigned indie build** (no paid Apple De
   - Pure-Rust binary sniffer (PE32/PE32+ DX9/10/11/12/DLSS/anti-cheat detection + Mach-O `arm64` / `Universal` / `x86_64` Rosetta 2 / `32-bit` detection).
   - Curated recipes, cached Steam/AreWeAntiCheatYet/PCGamingWiki intelligence, 1-click **Apply for This Game** (`per_game` override default) or **Apply to entire Bottle**, and personal **`On This Mac`** verdicts.
 - **Media & Living Room:**
-  - Local movies powered by `IINA` with instant Continue Watching refresh, partial download filtering, optional TMDB metadata, and OpenSubtitles search.
+  - Local movies powered by `IINA` with instant Continue Watching refresh, partial download filtering, **zero-API-key movie posters** (local sidecars → TMDB if key saved → Apple iTunes → QuickLook), **embedded MKV subtitle track detection**, **zero-key Auto-Find Subtitles** (`Wyzie Subs` + `Stremio OpenSubtitles v3`, prioritizing `zh-TW → zh-CN → en`), and **Import Subtitle (`.srt` / `.ass` / `.vtt`)**.
   - Streaming tiles (`YouTube TV` isolated WebKit window, `Netflix` / `Disney+` via Safari Web Apps, custom HTTPS services) + auto-pause Spotify for video playback.
   - **Console Mode** (prevents sleep, gently hides/gracefully quits configured work apps with 1-click restore), **Ambient Mode**, CoreAudio output switcher, and Bluetooth controller battery status.
 - **First-Run Setup Assistant:** Minimalist 4-step welcome guide with automatic environment detection and zero dead ends. Replay anytime via **Settings → Replay Welcome Guide**.

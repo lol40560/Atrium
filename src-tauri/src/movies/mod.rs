@@ -1,5 +1,6 @@
 pub mod online;
 mod scanner;
+pub mod subtitles;
 use crate::credentials::{key, save_key};
 use crate::crossover::locator::{expand, home};
 use scanner::Entry;
@@ -114,7 +115,17 @@ pub async fn find_subtitles(catalog: tauri::State<'_, Catalog>, id: String) -> R
     if !entry.movie_meta.file_path.is_file() {
         return Err("Reconnect the movie drive before downloading.".into());
     }
-    let (path, language) = online::subtitles(&entry).await?;
+    let result = match subtitles::find_zero_key(&entry).await {
+        Ok(ok) => ok,
+        Err(zero_err) => {
+            if key(SUBS).is_ok_and(|k| !k.is_empty()) {
+                online::subtitles(&entry).await?
+            } else {
+                return Err(zero_err);
+            }
+        }
+    };
+    let (path, language) = result;
     if let Some(item) = catalog.0.lock().unwrap().get_mut(&id) {
         let meta = &mut item.movie_meta;
         if !meta.subtitle_paths.contains(&path) {
@@ -123,6 +134,42 @@ pub async fn find_subtitles(catalog: tauri::State<'_, Catalog>, id: String) -> R
         }
     }
     Ok(path)
+}
+#[tauri::command]
+pub async fn import_subtitle(
+    catalog: tauri::State<'_, Catalog>,
+    id: String,
+    source_path: Option<PathBuf>,
+) -> Result<PathBuf> {
+    let entry = catalog.get(&id)?;
+    let chosen = match source_path {
+        Some(p) => p,
+        None => {
+            let Some(file) = rfd::AsyncFileDialog::new()
+                .set_title("Import Subtitle File")
+                .add_filter("Subtitle", &["srt", "ass", "vtt"])
+                .pick_file()
+                .await
+            else {
+                return Err("CANCELLED".into());
+            };
+            file.path().to_owned()
+        }
+    };
+    let movie_path = entry.movie_meta.file_path.clone();
+    let (dest, lang) = tauri::async_runtime::spawn_blocking(move || {
+        subtitles::copy_sidecar_subtitle(&movie_path, &chosen)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if let Some(item) = catalog.0.lock().unwrap().get_mut(&id) {
+        let meta = &mut item.movie_meta;
+        if !meta.subtitle_paths.contains(&dest) {
+            meta.subtitle_paths.push(dest.clone());
+            meta.languages.push(lang);
+        }
+    }
+    Ok(dest)
 }
 fn cli(custom: &str) -> Option<PathBuf> {
     let paths = if custom.trim().is_empty() {
@@ -164,6 +211,7 @@ pub async fn play_movie(
     id: String,
     custom: String,
     subtitle: Option<PathBuf>,
+    embedded_sid: Option<u32>,
     config: Option<String>,
 ) -> Result<()> {
     let item = catalog.get(&id)?.movie_meta;
@@ -180,6 +228,9 @@ pub async fn play_movie(
         }
     }
     let mut args = arguments(&item.file_path, subtitle.as_deref());
+    if let Some(sid) = embedded_sid.filter(|&n| n > 0) {
+        args.insert(0, format!("--mpv-sid={sid}"));
+    }
     let config_str = config.clone().unwrap_or_default();
     if let Some(config) = config.filter(|s| !s.trim().is_empty()) {
         let dir = crate::media::iina_progress::folder(&config);
@@ -244,10 +295,8 @@ pub async fn probe_movie(catalog: tauri::State<'_, Catalog>, id: String) -> Resu
             "error",
             "-protocol_whitelist",
             "file",
-            "-select_streams",
-            "V:0",
             "-show_entries",
-            "stream=width,height,codec_name:format=duration",
+            "stream=codec_type,width,height,codec_name:stream_tags=language,title:format=duration",
             "-of",
             "json",
         ])
@@ -258,8 +307,12 @@ pub async fn probe_movie(catalog: tauri::State<'_, Catalog>, id: String) -> Resu
         return Ok(Value::Null);
     };
     let info: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
-    let stream = &info["streams"][0];
-    let width = stream["width"].as_u64().unwrap_or(0);
+    let streams = info["streams"].as_array().cloned().unwrap_or_default();
+    let video = streams
+        .iter()
+        .find(|s| s["codec_type"] == "video")
+        .unwrap_or(&Value::Null);
+    let width = video["width"].as_u64().unwrap_or(0);
     let resolution = match width {
         7000.. => Some("8K"),
         3600.. => Some("4K"),
@@ -267,20 +320,41 @@ pub async fn probe_movie(catalog: tauri::State<'_, Catalog>, id: String) -> Resu
         1250.. => Some("720p"),
         _ => None,
     };
-    let codec = stream["codec_name"].as_str().map(|n| {
+    let codec = video["codec_name"].as_str().map(|n| {
         if n == "h264" {
             "H.264".into()
         } else {
             n.to_uppercase()
         }
     });
+    let mut embedded_subtitles = Vec::new();
+    let mut sid: u32 = 0;
+    for s in &streams {
+        if s["codec_type"] == "subtitle" {
+            sid += 1;
+            let lang = s["tags"]["language"].as_str().unwrap_or("und");
+            let title = s["tags"]["title"].as_str().unwrap_or("");
+            let sub_codec = s["codec_name"].as_str().unwrap_or("");
+            embedded_subtitles.push(json!({
+                "sid": sid,
+                "language": lang,
+                "title": title,
+                "codec": sub_codec,
+            }));
+        }
+    }
     let minutes = info["format"]["duration"]
         .as_str()
         .and_then(|s| s.parse::<f64>().ok())
         .map(|d| (d / 60.).ceil() as u64);
-    Ok(
-        json!({"resolution": resolution,"codec":codec,"runtimeMinutes":minutes,"width":width,"height":stream["height"]}),
-    )
+    Ok(json!({
+        "resolution": resolution,
+        "codec": codec,
+        "runtimeMinutes": minutes,
+        "width": width,
+        "height": video["height"],
+        "embeddedSubtitles": embedded_subtitles,
+    }))
 }
 #[test]
 fn player_arguments_are_separate() {

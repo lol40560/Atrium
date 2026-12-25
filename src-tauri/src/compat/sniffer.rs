@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
-    fs::{self, File},
-    io::{Cursor, Read, Seek, SeekFrom},
+    fs::File,
+    io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     process::Command,
 };
+#[cfg(test)]
+use std::{fs, io::Cursor};
 use walkdir::WalkDir;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

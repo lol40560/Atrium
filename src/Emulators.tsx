@@ -2,7 +2,7 @@ import { useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { FolderOpen, FolderPlus, Pin, Plus, Trash2, X } from "lucide-react";
+import { FolderOpen, FolderPlus, Pin, Play, Plus, Trash2, X } from "lucide-react";
 import { Collapsible, EASE, SmoothCollapse } from "./Motion";
 import { CompatSection } from "./Compat";
 import {
@@ -532,6 +532,7 @@ export function EmulatorDetailDrawer({
   scope,
   compatSummary,
   refresh,
+  onPlay,
 }: {
   game: RomItem;
   mock: boolean;
@@ -539,6 +540,7 @@ export function EmulatorDetailDrawer({
   scope: string;
   compatSummary?: CompatibilityReport;
   refresh: () => void;
+  onPlay?: () => void;
 }) {
   const p = usePrefs();
   const { data } = useEmulatorPresets(mock);
@@ -579,6 +581,16 @@ export function EmulatorDetailDrawer({
         )}
       </div>
       {game.subtitle && <p>{game.subtitle}</p>}
+      {onPlay && (
+        <button
+          className="wide primary"
+          disabled={!!game.offlineDrive}
+          onClick={onPlay}
+        >
+          <Play size={16} fill="currentColor" />
+          Play
+        </button>
+      )}
       <button
         className="wide"
         onClick={() => set({ pins: { ...p.pins, [scope]: !game.pinned } })}
