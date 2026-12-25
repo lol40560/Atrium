@@ -1,130 +1,231 @@
-/* v1.0 Minimalist First-Run Onboarding (PS5 First Boot × Apple Setup Assistant) */
+/* Frameless Console-Grade First-Run Onboarding (PS5 × Apple TV) */
+
+html.onboarding-active,
+body.onboarding-active,
+#root.onboarding-active {
+  height: 100% !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
 
 .onboardingOverlay {
   position: fixed;
   inset: 0;
   z-index: 60;
-  display: grid;
-  place-items: center;
-  padding: 32px 24px;
-  background: #08090c;
+  display: flex;
+  flex-direction: column;
+  background: #07080b;
   overflow: hidden;
+  user-select: none;
+  transform-origin: center center;
 }
 
 .onboardingAmbient {
   position: absolute;
-  inset: -20%;
-  background:
-    radial-gradient(ellipse at 28% 22%, rgba(120, 160, 210, 0.14), transparent 52%),
-    radial-gradient(ellipse at 72% 76%, rgba(80, 115, 165, 0.11), transparent 50%);
-  filter: blur(40px);
+  inset: -24%;
   pointer-events: none;
-  animation: onboardingShimmer 14s ease-in-out infinite alternate;
+  background:
+    radial-gradient(ellipse at 32% 24%, rgba(99, 128, 194, 0.09), transparent 50%),
+    radial-gradient(ellipse at 68% 72%, rgba(79, 98, 168, 0.08), transparent 48%),
+    radial-gradient(circle at 50% 50%, rgba(120, 145, 200, 0.05), transparent 62%);
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
-@keyframes onboardingShimmer {
-  from {
-    transform: scale(1) translate3d(0, 0, 0);
-    opacity: 0.72;
-  }
-  to {
-    transform: scale(1.06) translate3d(-1.5%, 1.5%, 0);
-    opacity: 1;
-  }
+.onboardingGrain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.026;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+/* Zone 1: Fixed Top Bar (respects macOS traffic lights / drag region) */
+.onboardingTopBar {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 72px;
+  height: 72px;
+  padding: 16px 32px 0 88px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.langPillWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.langPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 30px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #cfd5df;
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px);
+  pointer-events: none;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.langPillWrap:hover .langPill,
+.langPillWrap:focus-within .langPill {
+  background: rgba(255, 255, 255, 0.11);
+  color: #f5f7fa;
+}
+
+.langPillWrap:focus-within .langPill {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 0 0 2px rgba(255, 255, 255, 0.18);
+}
+
+.langPillSelect {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .onboardingSkip {
-  position: absolute;
-  top: 28px;
-  right: 32px;
-  z-index: 2;
   height: 34px;
   padding: 0 14px;
   font-size: 13px;
   color: var(--muted);
+  transition: opacity 0.22s ease, color 0.18s ease, background 0.18s ease;
 }
 
 .onboardingSkip:hover:enabled {
   color: #f5f7fa;
 }
 
-.onboardingStage {
+.onboardingSkip.hiddenSkip {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Zone 2: Frameless Centered Stage */
+.onboardingCenter {
   position: relative;
-  z-index: 1;
-  width: min(620px, 92vw);
-  min-height: 460px;
-  padding: 40px 42px 28px;
-  border-radius: 26px;
-  background: rgba(16, 19, 25, 0.76);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
-    0 24px 90px rgba(0, 0, 0, 0.65);
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  overflow: hidden;
-  height: auto;
+  justify-content: center;
+  align-items: center;
+  padding: 12px 40px 20px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.onboardingCenter::-webkit-scrollbar {
+  display: none;
+}
+
+.onboardingColumn {
+  width: 100%;
+  max-width: 740px;
+  margin: auto 0;
 }
 
 .onboardingStep {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  width: 100%;
 }
 
+.stepHeading {
+  text-align: center;
+  margin-bottom: 26px;
+}
+
+.stepHeading h2 {
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 630;
+  letter-spacing: -0.03em;
+  color: #f5f7fa;
+}
+
+.onboardingSub {
+  margin-top: 8px;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+/* Step 1 — Welcome Boot Ceremony */
 .welcomeStep {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 36px 0 24px;
+  padding: 16px 0;
+}
+
+.onboardingLogoWrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 24px;
+}
+
+.onboardingLogoGlow {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(160, 185, 240, 0.2) 0%,
+    rgba(95, 125, 195, 0.08) 42%,
+    transparent 72%
+  );
+  pointer-events: none;
 }
 
 .onboardingLogo {
-  width: 84px;
-  height: 84px;
-  border-radius: 24px;
+  position: relative;
+  width: 100px;
+  height: 100px;
+  border-radius: 28px;
   display: grid;
   place-items: center;
-  margin-bottom: 18px;
   color: #f5f7fa;
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 20px 60px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(24px);
 }
 
-.welcomeStep h1 {
-  font-size: clamp(36px, 5vw, 48px);
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
+.welcomeCopy h1 {
+  font-size: clamp(44px, 6vw, 62px);
+  font-weight: 660;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+  color: #f5f7fa;
 }
 
 .onboardingTagline {
-  margin-top: 10px;
-  font-size: 16px;
-  color: var(--muted);
-  margin-bottom: 30px;
+  margin-top: 12px;
+  font-size: clamp(16px, 1.8vw, 19px);
+  color: #9aa3b2;
+  letter-spacing: -0.01em;
 }
 
-.onboardingStep h2 {
-  font-size: 24px;
-  font-weight: 620;
-  letter-spacing: -0.025em;
-}
-
-.onboardingSub {
-  margin-top: 6px;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.onboardingCta {
-  min-width: 156px;
-  height: 46px;
-  font-size: 15px;
-}
-
+/* Step 2 — Staggered Live Environment Scan */
 .envList {
-  margin-top: 20px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -132,102 +233,327 @@
 
 .envRow {
   display: grid;
-  grid-template-columns: 26px 156px 1fr;
+  grid-template-columns: 28px 180px 1fr;
   align-items: center;
-  gap: 10px;
-  padding: 10px 13px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  font-size: 13px;
+  gap: 14px;
+  padding: 13px 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.032);
+  font-size: 13.5px;
+  color: #e6ebf2;
+  transition: background 0.2s ease, opacity 0.25s ease;
+}
+
+.envRow.ready {
+  background: rgba(255, 255, 255, 0.048);
+}
+
+.envRow.optionalMuted {
+  opacity: 0.52;
+}
+
+.envIcon {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  transition: color 0.2s ease, background 0.2s ease;
 }
 
 .envRow.ready .envIcon {
   color: #99ebbe;
-  background: rgba(153, 235, 190, 0.12);
+  background: rgba(153, 235, 190, 0.14);
 }
 
-.envRow.muted .envIcon {
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.06);
+.envSpin {
+  animation: onboardingSpin 0.85s linear infinite;
 }
 
-.envIcon {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
+@keyframes onboardingSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .envDetail {
   text-align: right;
   font:
-    500 11px ui-monospace,
+    500 12px ui-monospace,
+    SFMono-Regular,
     monospace;
+  font-variant-numeric: tabular-nums;
   color: #c7ceda;
 }
 
-.envRow.muted .envDetail {
-  color: var(--muted);
+.envRow.optionalMuted .envDetail {
+  color: #8c96a6;
+}
+
+.onboardingFooterNoteSlot {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+  text-align: center;
 }
 
 .onboardingCalm {
-  margin-top: 14px;
-  font-size: 12px;
-  color: #b7c0ce;
+  font-size: 12.5px;
+  color: #98a2b2;
   line-height: 1.5;
 }
 
+.onboardingReadySummary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font:
+    500 12px ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  color: #99ebbe;
+}
+
+/* Step 3 — Living-Room Tiles */
 .setupGroup {
-  margin-top: 18px;
+  margin-top: 4px;
+}
+
+.setupGroup + .setupGroup {
+  margin-top: 22px;
 }
 
 .setupGroup h3 {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  color: #d6dae2;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8e98a8;
   margin-bottom: 10px;
 }
 
-.streamToggleRow {
+.streamTileGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.streamTile {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 16px;
+  padding: 14px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #b7c0ce;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition:
+    background 0.22s ease,
+    box-shadow 0.22s ease,
+    color 0.22s ease,
+    transform 0.18s ease;
 }
 
-.pillToggle {
-  height: 36px;
-  padding: 0 15px;
-  font-size: 13px;
-  color: #c8d0dc;
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+.streamTile:hover:enabled {
+  background: rgba(255, 255, 255, 0.065);
+  color: #f5f7fa;
 }
 
-.pillToggle.active {
+.streamTile.active {
+  color: #f5f7fa;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+
+.streamTile.active.accent-youtube {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 62, 62, 0.24), transparent 72%),
+    rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(255, 96, 96, 0.45);
+}
+
+.streamTile.active.accent-youtube .streamTileGlyph {
+  color: #ff4e45;
+}
+
+.streamTile.active.accent-spotify {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(30, 215, 96, 0.22), transparent 72%),
+    rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(72, 224, 130, 0.42);
+}
+
+.streamTile.active.accent-spotify .streamTileGlyph {
+  color: #36d776;
+}
+
+.streamTile.active.accent-netflix {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(229, 9, 20, 0.25), transparent 72%),
+    rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(235, 72, 80, 0.45);
+}
+
+.streamTile.active.accent-netflix .streamTileGlyph {
+  color: #f03842;
+}
+
+.streamTile.active.accent-disney {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(36, 108, 255, 0.26), transparent 72%),
+    rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(96, 152, 255, 0.44);
+}
+
+.streamTile.active.accent-disney .streamTileGlyph {
+  color: #70a8ff;
+}
+
+.streamTileCheck {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.75);
   background: #f5f7fa;
   color: #08090c;
-  box-shadow: none;
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.folderActionRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.streamTile.active .streamTileCheck {
+  opacity: 1;
+  transform: scale(1);
 }
 
-.folderActionRow .glass {
-  height: 38px;
-  padding: 0 16px;
+.streamTileGlyph {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  transition: color 0.2s ease;
+}
+
+.streamTileLabel {
   font-size: 13px;
+  font-weight: 560;
+}
+
+.folderCardGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.folderActionCard {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 15px 18px;
+  border-radius: 14px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.folderActionCard:hover:enabled {
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.folderActionCard.linked {
+  box-shadow: inset 0 0 0 1px rgba(153, 235, 190, 0.3);
+}
+
+.folderCardIcon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.07);
+  color: #e2e7ef;
+}
+
+.folderActionCard.linked .folderCardIcon {
+  background: rgba(153, 235, 190, 0.14);
+  color: #99ebbe;
+}
+
+.folderCardText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.folderCardText strong {
+  font-size: 13.5px;
+  font-weight: 560;
+  color: #f5f7fa;
+}
+
+.folderCardText small {
+  margin-left: 0;
+  font-size: 12px;
+  color: #8f99a9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.advancedKeysWrap {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.advancedKeysLink {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #7d8797;
+  gap: 6px;
+}
+
+.advancedKeysLink:hover:enabled {
+  color: #cfd5df;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.advChevron {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.advChevron.open {
+  transform: rotate(180deg);
 }
 
 .keyFields {
+  width: 100%;
+  max-width: 620px;
+  margin-top: 12px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.032);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-top: 4px;
 }
 
 .keyLabel {
@@ -235,75 +561,196 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #d6dae2;
+  color: #cfd5df;
+}
+
+.keyFields input {
+  margin-top: 6px;
+}
+
+.keyActionsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.keyActionsRow p {
+  font-size: 11.5px;
+  color: #8b95a5;
+}
+
+.keyActionsRow .glass {
+  height: 34px;
+  font-size: 12.5px;
+  padding: 0 15px;
+  flex: none;
 }
 
 .onboardingStatus {
   margin-top: 10px;
+  text-align: center;
   font-size: 12px;
   color: #99ebbe;
 }
 
+.onboardingErr {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 12px;
+}
+
+/* Step 4 — Ready 2x2 Feature Grid */
 .shortcutGrid {
-  margin-top: 22px;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 14px;
 }
 
 .shortcutTile {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 16px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.045);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  gap: 7px;
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.036);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.085);
+  backdrop-filter: blur(20px);
+  transition: box-shadow 0.25s ease, background 0.25s ease;
+}
+
+.shortcutTile.controllerLive {
+  background:
+    radial-gradient(ellipse at 0% 100%, rgba(116, 224, 168, 0.14), transparent 65%),
+    rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(153, 235, 190, 0.36);
 }
 
 .shortcutTile kbd {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 16px;
+  right: 16px;
   font:
     600 11px ui-monospace,
     monospace;
-  padding: 3px 7px;
-  border-radius: 6px;
-  color: #f5f7fa;
-  background: rgba(255, 255, 255, 0.1);
+  padding: 4px 8px;
+  border-radius: 7px;
+  color: #e6ebf2;
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
-.shortcutTile svg {
-  color: #d6dae2;
+.shortcutIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: #e6ebf2;
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .shortcutTile strong {
-  font-size: 14px;
+  font-size: 15px;
+  font-weight: 600;
   margin-top: 6px;
+  color: #f5f7fa;
 }
 
 .shortcutTile span {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
-.onboardingNav {
-  margin-top: 26px;
-  display: flex;
+.controllerStatusText {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 7px;
 }
 
-.onboardingNav button {
-  height: 42px;
+.shortcutTile.controllerLive .controllerStatusText {
+  color: #99ebbe;
+  font-weight: 500;
+}
+
+.livePadDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7ef0b4;
+  box-shadow: 0 0 10px rgba(126, 240, 180, 0.8);
+  flex: none;
+}
+
+/* Zone 3: Fixed Pinned Bottom Bar (Zero Jump Across All Steps) */
+.onboardingBottomBar {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 92px;
+  height: 92px;
+  padding: 0 40px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.onboardingBarInner {
+  width: 100%;
+  max-width: 740px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+}
+
+.onboardingBarLeft {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.onboardingBarRight {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.onboardingBack {
+  height: 44px;
+  padding: 0 18px;
   font-size: 14px;
+  gap: 6px;
+  transition: opacity 0.2s ease, background 0.2s ease;
+}
+
+.onboardingBack.hiddenNav {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.onboardingCta {
+  min-width: 158px;
+  height: 44px;
+  padding: 0 22px;
+  font-size: 14.5px;
+  box-shadow: 0 6px 26px rgba(245, 247, 250, 0.14);
+  transition:
+    background 0.2s ease,
+    transform 0.18s ease,
+    box-shadow 0.22s ease;
+}
+
+.onboardingCta:hover:enabled {
+  box-shadow: 0 8px 34px rgba(245, 247, 250, 0.24);
+}
+
+.onboardingCta:focus-visible {
+  box-shadow: 0 0 0 3px rgba(245, 247, 250, 0.28);
 }
 
 .stepDots {
-  margin-top: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -311,22 +758,38 @@
 }
 
 .stepDots .dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   padding: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.2);
   transition:
-    width 0.2s ease,
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     background 0.2s ease;
 }
 
 .stepDots .dot.active {
-  width: 22px;
+  width: 24px;
   border-radius: 6px;
   background: #f5f7fa;
 }
 
+.onboardingControlHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font:
+    500 11px ui-monospace,
+    monospace;
+  color: rgba(154, 163, 178, 0.62);
+  letter-spacing: 0.02em;
+}
+
+.hintSep {
+  opacity: 0.5;
+}
+
+/* Shared Empty States & Settings About (preserved) */
 .emptyCard {
   margin-top: 18px;
   padding: 34px 28px;
@@ -378,18 +841,36 @@
   box-shadow: inset 0 0 0 1px rgba(153, 235, 190, 0.28);
 }
 
-@media (max-width: 560px) {
-  .onboardingStage {
-    padding: 28px 22px 22px;
+@media (max-width: 700px) {
+  .onboardingTopBar {
+    padding: 16px 20px 0 82px;
+  }
+  .onboardingCenter,
+  .onboardingBottomBar {
+    padding-inline: 20px;
+  }
+  .streamTileGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .folderCardGrid,
+  .shortcutGrid {
+    grid-template-columns: 1fr;
   }
   .envRow {
-    grid-template-columns: 24px 1fr;
+    grid-template-columns: 26px 1fr;
   }
   .envDetail {
     grid-column: 2;
     text-align: left;
   }
-  .shortcutGrid {
-    grid-template-columns: 1fr;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboardingAmbient,
+  .envSpin,
+  .onboardingCta,
+  .stepDots .dot {
+    transition: none !important;
+    animation: none !important;
   }
 }

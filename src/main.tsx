@@ -1596,7 +1596,7 @@ function App({ reduce }: { reduce: boolean }) {
     <>
       <div
         className={ambient.idle ? "shell resting" : "shell"}
-        inert={ambient.idle}
+        inert={ambient.idle || onboardingOpen}
       >
         <header data-tauri-drag-region>
           <div className="brand">
@@ -2878,6 +2878,8 @@ function App({ reduce }: { reduce: boolean }) {
             key="onboarding"
             mock={mock}
             reduce={reduce}
+            connectedPad={pad}
+            controllerName={devices.pads[0]?.name}
             crossoverGameCount={games.filter((g) => !!g.crossoverMeta).length}
             nativeGameCount={games.filter((g) => !!g.nativeMeta).length}
             onComplete={() => {

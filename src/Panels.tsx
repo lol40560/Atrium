@@ -270,7 +270,7 @@ export function Settings({
     try {
       const report =
         mock || !isTauri()
-          ? `### Atrium Diagnostic Report\n- **Atrium:** v1.3.0\n- **Hardware:** ${hw?.summary || "Preview Mac"}\n- **Library:** ${counts?.crossoverGames || 0} CrossOver · ${counts?.nativeGames || 0} macOS Native · ${counts?.roms || 0} ROMs · ${counts?.movies || 0} Movies\n- **Flags:** Mock Library: Yes\n`
+          ? `### Atrium Diagnostic Report\n- **Atrium:** v1.3.1\n- **Hardware:** ${hw?.summary || "Preview Mac"}\n- **Library:** ${counts?.crossoverGames || 0} CrossOver · ${counts?.nativeGames || 0} macOS Native · ${counts?.roms || 0} ROMs · ${counts?.movies || 0} Movies\n- **Flags:** Mock Library: Yes\n`
           : await invoke<string>("diagnostic_report", {
               customCrossover: p.custom || null,
               customIina: p.iina || null,

@@ -1,6 +1,6 @@
-# Atrium v1.3.0 — Release Notes
+# Atrium v1.3.1 — Release Notes
 
-**Atrium v1.3.0** introduces **floating media & in-game overlays**, **categorized animated game detail tabs with smart deep-linking**, **full top-bar controller navigation**, and **automatic fullscreen in Console Mode**.
+**Atrium v1.3.1** upgrades the first-run **Onboarding** into a frameless, living-room console boot experience inspired by PS5 / Apple TV — eliminating visible native scrollbars, vertical button jumps, and modal box framing.
 
 > *Apple built it for work. We disagree.*
 
@@ -17,21 +17,17 @@
 
 ---
 
-## What's New in v1.3.0
+## What's New in v1.3.1
 
-- **Console Mode Auto-Fullscreen:**
-  - Turning on **Console Mode** now automatically enters macOS fullscreen on Atrium, and turning Console Mode off exits fullscreen only if Console Mode entered it (preserving your preference if you were already fullscreen).
-- **Media Pause Overlay & Quick Subtitle Switcher (IINA + YouTube TV):**
-  - Connects to IINA's mpv IPC socket (`--mpv-input-ipc-server`) to detect pauses with a 1.1s debounce — keeping quick seeks flicker-free.
-  - Displays a translucent obsidian **Pause Overlay** floating cleanly over fullscreen video (leaving IINA's bottom scrub bar clear) with title, year, progress bar, synopsis, **Quick Subtitle Switcher** (Off + embedded & sidecar tracks), **`Resume`**, and **`Back to Atrium`**.
-  - **YouTube TV** also displays a frosted pause pill with **`Resume`** and **`Back to Atrium`** when paused.
-- **In-Game Quick Overlay (`⌘⇧G`, Customizable):**
-  - Global macOS Carbon hotkey (**`⌘ + ⇧ + G`** by default, customizable in **Settings** or turned off) opens Atrium's floating right-side drawer over games without quitting.
-  - Includes **`Resume Game`**, **`Back to Atrium`**, **`Force Quit`** (with unsaved-progress confirmation), **System Volume slider**, **Audio Output switcher**, **Spotify mini-controls**, **1-click Screenshot** (`~/Pictures/Atrium/`), and connected **Controller Battery** badge.
-- **Categorized Game Detail Drawer Tabs & Smart Deep-Linking:**
-  - Organized into crisp animated top tabs with a sliding pill indicator: **`Overview`**, **`Display & Engine`** (CrossOver), and **`Compatibility`** (with a subtle indicator dot when optimizations are available).
-  - Clicking the Hero **`● Playable · Suggest DXMT ●`** badge opens directly to **`Compatibility`**; clicking the technical pill (`AUTO · MSYNC · STEAM`) opens directly to **`Display & Engine`**; clicking a game card opens **`Overview`**.
-  - Gamepad **`L1 / R1`** switches directly between drawer tabs.
-- **Full Controller Navigation for Top Bar:**
-  - Pressing **Up** past the top row of cards now moves focus cleanly into the top bar so Bluetooth controllers can operate **`Home / Games / Media`**, **`Console`**, **Control Center**, **Spotify**, **`⌘K` Search**, and **Settings**.
-  - Pressing **`Select / View`** toggles **Control Center** directly, and subtle monochrome **`L1` / `R1`** hints appear when a controller is connected.
+- **Frameless Console-Grade Onboarding:**
+  - **Zero Scrollbars & Full-Viewport Lock:** Locks scrolling on `html`, `body`, and `#root` while Onboarding is active (guaranteed cleanup on finish, skip, or unmount), marks the background shell `inert`, and uses `position: fixed; inset: 0; overflow: hidden;` instead of `100vh`.
+  - **3-Zone Zero-Jump Shell:** Fixed top bar (top-left Globe **Language Pill** cleared past macOS traffic lights, top-right `Skip` hidden on Step 4), frameless centered content stage (`max-width: 740px`), and fixed pinned bottom bar keeping `Back`, the 4-dot progress indicator, and primary CTA aligned on the exact same vertical baseline across all 4 steps.
+  - **Ambient Motion:** GPU-composited cool slate/indigo radial glow shifting gently across steps `0 → 3` with a subtle static grain overlay (`2.6%` opacity) and smooth exit reveal (`scale: 1 → 1.04`, `opacity: 1 → 0`, `320ms`), honoring `prefers-reduced-motion`.
+  - **Step Enhancements:** Staggered Welcome boot ceremony; sequential `95ms` scan-spinner → checkmark reveals on Step 2 with conditional footer summary; 4-column service-accented streaming mini-tiles (`YouTube`, `Spotify`, `Netflix`, `Disney+`), 2-column folder/app cards, and collapsed advanced API-key footer toggle on Step 3; upgraded 2×2 shortcut grid with live green controller badge on Step 4.
+  - **Keyboard & Gamepad Navigation:** Clean `ArrowLeft` / `ArrowRight` / `Enter` handling (ignoring inputs/selects/focused buttons) plus lightweight gamepad polling (`D-Pad` / stick, `A` confirm, `B` back) with dynamic control hints.
+
+---
+
+## Carried Forward from v1.3.0
+
+- Console Mode auto-fullscreen, Media Pause Overlay with quick subtitle switcher (IINA IPC + YouTube TV), In-Game Quick Overlay (`⌘⇧G`), categorized animated Game Detail Drawer tabs with smart deep-linking, and full top-bar gamepad navigation.
