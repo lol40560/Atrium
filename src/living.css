@@ -142,6 +142,130 @@ dialog details select {
   background: #99ebbe;
   flex: none;
 }
+.runningDot.pulse {
+  animation: atriumPlayingPulse 1.8s ease-in-out infinite;
+}
+@keyframes atriumPlayingPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+.playingGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border-radius: 30px;
+  transition: gap 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.playingGroup:hover,
+.playingGroup:focus-within {
+  gap: 8px;
+}
+.playingBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 50px;
+  padding: 0 22px;
+  border-radius: 30px;
+  background: rgba(245, 247, 250, 0.14);
+  color: #f5f7fa;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 1px rgba(153, 235, 190, 0.35);
+  backdrop-filter: blur(24px);
+}
+.playingBtn:hover:enabled {
+  background: rgba(245, 247, 250, 0.22);
+}
+.forceQuitBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 50px;
+  max-width: 0;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  border-radius: 30px;
+  font-size: 14px;
+  font-weight: 550;
+  color: #ffaaa5;
+  background: rgba(255, 100, 96, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 165, 0.28);
+  backdrop-filter: blur(24px);
+  transition:
+    max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease,
+    background 0.2s ease;
+}
+.playingGroup:hover .forceQuitBtn,
+.playingGroup:focus-within .forceQuitBtn {
+  max-width: 180px;
+  padding: 0 18px;
+  opacity: 1;
+  pointer-events: auto;
+}
+.forceQuitBtn:hover:enabled {
+  background: rgba(255, 100, 96, 0.22);
+}
+.forceQuitOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 4, 9, 0.62);
+  backdrop-filter: blur(10px);
+}
+.forceQuitDialog {
+  width: min(440px, 90vw);
+  padding: 26px 26px 22px;
+  border-radius: 22px;
+  background: #12161ff2;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 24px 64px rgba(0, 0, 0, 0.55);
+}
+.forceQuitDialog h3 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  color: #f5f7fa;
+}
+.forceQuitDialog p {
+  margin: 0 0 20px;
+  color: #b4bcc9;
+}
+.forceQuitActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.forceQuitActions .dangerSolid {
+  background: rgba(235, 87, 87, 0.9);
+  color: #fff;
+  padding: 0 20px;
+  height: 40px;
+  font-weight: 600;
+}
+.forceQuitActions .dangerSolid:hover:enabled {
+  background: rgba(245, 102, 102, 1);
+}
+.forceQuitActions .glass {
+  height: 40px;
+}
 .offlinePill {
   display: inline-flex;
   align-items: center;

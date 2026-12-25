@@ -42,20 +42,36 @@ const EXCLUDED_EXES: &[&str] = &[
     "regedit.exe",
 ];
 
-/// Extract `.exe` basenames (lowercased) from a process command line and return
-/// `true` only if at least one executable is NOT a Steam client/overlay helper
-/// or Wine system daemon.
-pub fn is_steam_game_process(cmd: &str) -> bool {
+const INSTALLER_PATTERNS: &[(&str, &str)] = &[
+    ("vc_redist", "Visual C++ Redistributable"),
+    ("vcredist", "Visual C++ Redistributable"),
+    ("dxsetup.exe", "DirectX Runtime"),
+    ("dxwebsetup", "DirectX Runtime"),
+    ("ueprereqsetup", "Unreal Prerequisites"),
+    ("ue4prereqsetup", "Unreal Prerequisites"),
+    ("dotnet", ".NET Runtime"),
+    ("ndp4", ".NET Framework"),
+    ("physx", "NVIDIA PhysX Runtime"),
+    ("oalinst", "OpenAL Audio Runtime"),
+    ("openal", "OpenAL Audio Runtime"),
+    ("xnafx", "XNA Framework"),
+    ("msiexec.exe", "Windows Installer"),
+    ("java.exe", "Java Runtime"),
+    ("javaw.exe", "Java Runtime"),
+    ("jre-", "Java Runtime"),
+    ("jdk-", "Java Runtime"),
+    ("eula", "License Agreement Prompt"),
+    ("setup.exe", "First-Time Setup Installer"),
+    ("install.exe", "First-Time Setup Installer"),
+];
+
+fn extract_exe_basenames(cmd: &str) -> Vec<String> {
     let lower = cmd.replace('\\', "/").to_ascii_lowercase();
-    if lower.contains("wineserver") && !lower.contains(".exe") {
-        return false;
-    }
-    let mut found_game_exe = false;
     let bytes = lower.as_bytes();
+    let mut out = Vec::new();
     let mut idx = 0;
     while let Some(pos) = lower[idx..].find(".exe") {
         let end = idx + pos + 4;
-        // Accept `.exe` only when followed by end-of-string or a delimiter.
         let end_ok = end == bytes.len()
             || matches!(
                 bytes[end],
@@ -67,14 +83,45 @@ pub fn is_steam_game_process(cmd: &str) -> bool {
                 .rfind(|c: char| matches!(c, '/' | ' ' | '\t' | '"' | '\'' | '='))
                 .map_or(0, |i| i + 1);
             let exe = &prefix[start..end];
-            if exe.len() > 4 && !EXCLUDED_EXES.contains(&exe) {
-                found_game_exe = true;
-                break;
+            if exe.len() > 4 {
+                out.push(exe.to_owned());
             }
         }
         idx = end;
     }
-    found_game_exe
+    out
+}
+
+/// Detect active first-time installer, redistributable, or EULA executables inside a bottle.
+pub fn detect_installer_process(cmd: &str) -> Option<String> {
+    let exes = extract_exe_basenames(cmd);
+    for exe in &exes {
+        if EXCLUDED_EXES.contains(&exe.as_str()) && exe != "msiexec.exe" {
+            continue;
+        }
+        for &(pattern, label) in INSTALLER_PATTERNS {
+            if exe == pattern || exe.contains(pattern) {
+                return Some(label.to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// Extract `.exe` basenames (lowercased) from a process command line and return
+/// `true` only if at least one executable is NOT a Steam client/overlay helper
+/// or Wine system daemon.
+pub fn is_steam_game_process(cmd: &str) -> bool {
+    let lower = cmd.replace('\\', "/").to_ascii_lowercase();
+    if lower.contains("wineserver") && !lower.contains(".exe") {
+        return false;
+    }
+    if detect_installer_process(cmd).is_some() {
+        return false;
+    }
+    extract_exe_basenames(cmd)
+        .iter()
+        .any(|exe| !EXCLUDED_EXES.contains(&exe.as_str()))
 }
 
 fn read_tail(path: &Path, max_bytes: u64) -> Option<String> {
@@ -178,6 +225,15 @@ async fn snapshot_game_processes() -> Option<Vec<String>> {
     )
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InstallerPayload {
+    id: String,
+    title: String,
+    bottle_name: String,
+    installer_name: String,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_launch_guard(
     app: tauri::AppHandle,
@@ -202,14 +258,49 @@ pub fn spawn_launch_guard(
         let baseline = snapshot_game_processes().await.unwrap_or_default();
         let baseline_set: std::collections::HashSet<&str> =
             baseline.iter().map(String::as_str).collect();
-        let deadline = Instant::now() + Duration::from_secs(18);
+        let start_at = Instant::now();
+        let mut deadline = start_at + Duration::from_secs(18);
+        let max_deadline = start_at + Duration::from_secs(300);
         let mut saw_game = false;
+        let mut last_installer: Option<String> = None;
+        let mut focused_installer = false;
 
         while Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(1500)).await;
             let Some(lines) = snapshot_game_processes().await else {
                 continue;
             };
+            if let Some(installer_name) = lines.iter().find_map(|line| {
+                if baseline_set.contains(line.as_str()) {
+                    return None;
+                }
+                detect_installer_process(line)
+            }) {
+                // Extend grace period while a first-time setup / redistributable runs (up to 300s).
+                deadline = (Instant::now() + Duration::from_secs(24)).min(max_deadline);
+                if last_installer.as_deref() != Some(installer_name.as_str()) {
+                    last_installer = Some(installer_name.clone());
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.emit(
+                            "steam-installer-running",
+                            InstallerPayload {
+                                id: id.clone(),
+                                title: title.clone(),
+                                bottle_name: bottle_name.clone(),
+                                installer_name,
+                            },
+                        );
+                    }
+                }
+                if !focused_installer {
+                    focused_installer = true;
+                    let _ = tauri::async_runtime::spawn_blocking(|| {
+                        crate::system::game_space::focus_game_window(None, None, true)
+                    })
+                    .await;
+                }
+                continue;
+            }
             let matched = lines.iter().any(|line| {
                 if !is_steam_game_process(line) {
                     return false;
@@ -337,5 +428,40 @@ mod tests {
 
         let ok_log = "[2026-12-25 11:00:00] AppID 1245620 update canceled : None\n";
         assert!(inspect_content_log_text(ok_log, "1245620").is_none());
+    }
+
+    #[test]
+    fn detects_installer_and_redistributable_processes() {
+        assert_eq!(
+            detect_installer_process(r#"C:\_CommonRedist\vcredist\2022\vc_redist.x64.exe /passive"#)
+                .as_deref(),
+            Some("Visual C++ Redistributable")
+        );
+        assert_eq!(
+            detect_installer_process(r#"C:\windows\system32\msiexec.exe /i setup.msi"#).as_deref(),
+            Some("Windows Installer")
+        );
+        assert_eq!(
+            detect_installer_process(r#"Z:\Steam\DirectX\DXSETUP.exe /silent"#).as_deref(),
+            Some("DirectX Runtime")
+        );
+        assert_eq!(
+            detect_installer_process(
+                r#"Engine\Extras\Redist\en-us\UE4PrereqSetup_x64.exe /passive"#
+            )
+            .as_deref(),
+            Some("Unreal Prerequisites")
+        );
+        assert!(detect_installer_process(
+            r#"C:\Program Files (x86)\Steam\steam.exe -silent -applaunch 1245620"#
+        )
+        .is_none());
+        assert!(detect_installer_process(
+            r#"C:\Program Files (x86)\Steam\steamapps\common\Hollow Knight\hollow_knight.exe"#
+        )
+        .is_none());
+        assert!(!is_steam_game_process(
+            r#"C:\_CommonRedist\vcredist\2022\vc_redist.x64.exe /passive"#
+        ));
     }
 }

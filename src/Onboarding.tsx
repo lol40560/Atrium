@@ -19,6 +19,7 @@ import { Collapsible, EASE } from "./Motion";
 import type { HardwareProfile } from "./library";
 import { MOCK_HARDWARE } from "./Compat";
 import { message, set, usePrefs } from "./runtime";
+import { LANGUAGE_OPTIONS, type LanguagePref, useT } from "./i18n";
 
 type EnvCheck = {
   hardware: HardwareProfile;
@@ -78,6 +79,7 @@ export function Onboarding({
   onComplete: () => void;
 }) {
   const p = usePrefs();
+  const { t } = useT();
   const client = useQueryClient();
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
@@ -221,7 +223,7 @@ export function Onboarding({
         className="onboardingSkip"
         onClick={() => finish(false)}
       >
-        Skip
+        {t("onboard.skip")}
       </button>
 
       <div className="onboardingStage glass">
@@ -243,13 +245,27 @@ export function Onboarding({
               </div>
               <h1>Atrium</h1>
               <p className="onboardingTagline">
-                Apple built it for work. We disagree.
+                {t("onboard.welcomeTag")}
               </p>
+              <select
+                aria-label={t("settings.language")}
+                value={p.language || "auto"}
+                onChange={(e) =>
+                  set({ language: e.target.value as LanguagePref })
+                }
+                style={{ width: 200, marginBottom: 14, textAlign: "center" }}
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
               <button
                 className="primary onboardingCta"
                 onClick={() => go(1)}
               >
-                Get Started
+                {t("onboard.getStarted")}
                 <ChevronRight size={17} />
               </button>
             </motion.section>

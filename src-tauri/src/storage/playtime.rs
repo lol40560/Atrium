@@ -6,7 +6,7 @@ use std::{
     fs,
     path::Path,
     sync::{LazyLock, Mutex, OnceLock},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Emitter, Manager};
 
@@ -74,6 +74,25 @@ pub struct ActiveGame {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ActiveSessionInfo {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub bottle_name: Option<String>,
+    pub phase: String,
+    pub started_at_unix: Option<u64>,
+    pub installer_name: Option<String>,
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct EmulatorCrashPayload {
     id: String,
     title: String,
@@ -108,6 +127,9 @@ struct Session {
     cmd_keywords: Vec<String>,
     requested: Instant,
     started: Option<Instant>,
+    started_unix: Option<u64>,
+    installer_name: Option<String>,
+    installer_focused: bool,
     counted: u64,
     missing_since: Option<Instant>,
     credited_on_missing: bool,
@@ -123,6 +145,62 @@ static LEDGER: LazyLock<Mutex<Ledger>> = LazyLock::new(|| Mutex::new(load(&file(
 
 pub fn init(app: tauri::AppHandle) {
     let _ = APP.set(app);
+}
+
+fn snapshot_sessions(active: &HashMap<String, Session>) -> Vec<ActiveSessionInfo> {
+    active
+        .iter()
+        .map(|(id, s)| {
+            let phase = if s.installer_name.is_some() {
+                "installing"
+            } else if s.started.is_some() {
+                "running"
+            } else {
+                "launching"
+            };
+            ActiveSessionInfo {
+                id: id.clone(),
+                title: s.title.clone(),
+                kind: s.kind.clone(),
+                bottle_name: s.bottle_name.clone(),
+                phase: phase.into(),
+                started_at_unix: s.started_unix,
+                installer_name: s.installer_name.clone(),
+            }
+        })
+        .collect()
+}
+
+fn emit_sessions() {
+    if let Some(app) = APP.get() {
+        if let Some(win) = app.get_webview_window("main") {
+            let list = snapshot_sessions(&SESSIONS.lock().unwrap());
+            let _ = win.emit("active-sessions-changed", list);
+        }
+    }
+}
+
+pub fn is_game_active(id: &str) -> bool {
+    SESSIONS.lock().unwrap().contains_key(id)
+}
+
+#[tauri::command]
+pub fn active_sessions() -> Vec<ActiveSessionInfo> {
+    snapshot_sessions(&SESSIONS.lock().unwrap())
+}
+
+#[tauri::command]
+pub async fn focus_active_game(id: String) -> Result<(), String> {
+    let (pid, app_name, is_wine) = {
+        let active = SESSIONS.lock().unwrap();
+        let s = active.get(&id).ok_or("This game is not currently running.")?;
+        (s.pid, s.app_name_hint.clone(), s.wine)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::system::game_space::focus_game_window(pid, app_name, is_wine)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn emit_updated() {
@@ -154,7 +232,7 @@ pub fn active_game() -> Option<ActiveGame> {
 
 #[tauri::command]
 pub async fn stop_active_game(id: String, custom: String) -> Result<(), String> {
-    let (bottle_name, pid) = {
+    let (bottle_name, pid, path, exe_names, cmd_keywords, wine) = {
         let mut active = SESSIONS.lock().unwrap();
         let mut ledger = LEDGER.lock().unwrap();
         if let Some(mut s) = active.remove(&id) {
@@ -162,11 +240,19 @@ pub async fn stop_active_game(id: String, custom: String) -> Result<(), String> 
                 credit(row, &mut s);
                 let _ = super::write(&file(), &*ledger);
             }
-            (s.bottle_name, s.pid)
+            (
+                s.bottle_name,
+                s.pid,
+                s.path,
+                s.exe_names,
+                s.cmd_keywords,
+                s.wine,
+            )
         } else {
             return Ok(());
         }
     };
+    emit_sessions();
     emit_updated();
 
     if let Some(name) = bottle_name {
@@ -177,23 +263,47 @@ pub async fn stop_active_game(id: String, custom: String) -> Result<(), String> 
         })
         .await
         .map_err(|e| e.to_string())??;
-    } else if let Some(pid) = pid {
-        let pid_str = pid.to_string();
-        let _ = tokio::process::Command::new("/bin/kill")
-            .args(["-TERM", &pid_str])
-            .status()
-            .await;
-        tokio::time::sleep(Duration::from_millis(800)).await;
-        let alive = tokio::process::Command::new("/bin/kill")
-            .args(["-0", &pid_str])
-            .status()
-            .await
-            .is_ok_and(|s| s.success());
-        if alive {
+    } else if !wine {
+        let mut pids = Vec::new();
+        if let Some(p) = pid {
+            pids.push(p);
+        }
+        if !exe_names.is_empty() || !path.is_empty() {
+            if let Ok(out) = tokio::process::Command::new("/bin/ps")
+                .args(["-axww", "-o", "pid=,command="])
+                .output()
+                .await
+            {
+                if out.status.success() {
+                    let text = String::from_utf8_lossy(&out.stdout);
+                    for (matched_pid, cmd) in text.lines().filter_map(parse_ps_line) {
+                        if matches_native(cmd, &path, &exe_names, &cmd_keywords)
+                            && !pids.contains(&matched_pid)
+                        {
+                            pids.push(matched_pid);
+                        }
+                    }
+                }
+            }
+        }
+        for target_pid in pids {
+            let pid_str = target_pid.to_string();
             let _ = tokio::process::Command::new("/bin/kill")
-                .args(["-KILL", &pid_str])
+                .args(["-TERM", &pid_str])
                 .status()
                 .await;
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            let alive = tokio::process::Command::new("/bin/kill")
+                .args(["-0", &pid_str])
+                .status()
+                .await
+                .is_ok_and(|s| s.success());
+            if alive {
+                let _ = tokio::process::Command::new("/bin/kill")
+                    .args(["-KILL", &pid_str])
+                    .status()
+                    .await;
+            }
         }
     }
     Ok(())
@@ -437,6 +547,9 @@ pub fn track(item: &Value, dedicated_space: bool, was_fullscreen: bool) {
             cmd_keywords,
             requested: Instant::now(),
             started: None,
+            started_unix: None,
+            installer_name: None,
+            installer_focused: false,
             counted: 0,
             missing_since: None,
             credited_on_missing: false,
@@ -447,6 +560,7 @@ pub fn track(item: &Value, dedicated_space: bool, was_fullscreen: bool) {
         },
     );
     drop(active);
+    emit_sessions();
 
     if is_steam {
         // Trigger poller so status updates immediately.
@@ -472,27 +586,56 @@ pub fn track(item: &Value, dedicated_space: bool, was_fullscreen: bool) {
             let parsed_lines: Vec<(u32, &str)> = text.lines().filter_map(parse_ps_line).collect();
             let mut steam_ended = false;
             let mut dirty = false;
+            let mut sessions_changed = false;
             let mut promote_queue: Vec<(Option<u32>, Option<String>)> = Vec::new();
+            let mut focus_installer = false;
             let mut return_info: Option<bool> = None;
             {
                 let mut active = SESSIONS.lock().unwrap();
                 let mut ledger = LEDGER.lock().unwrap();
+                let before_len = active.len();
                 active.retain(|id, s| {
                     if s.managed {
                         return true;
+                    }
+                    if s.wine && s.started.is_none() {
+                        if let Some(installer) = parsed_lines
+                            .iter()
+                            .find_map(|(_, cmd)| crate::steam::guard::detect_installer_process(cmd))
+                        {
+                            if s.installer_name.as_deref() != Some(installer.as_str()) {
+                                s.installer_name = Some(installer);
+                                sessions_changed = true;
+                            }
+                            if !s.installer_focused {
+                                s.installer_focused = true;
+                                focus_installer = true;
+                            }
+                            // Extend waiting timeout while an installer/EULA runs.
+                            return s.requested.elapsed() < Duration::from_secs(360);
+                        } else if s.installer_name.is_some() {
+                            s.installer_name = None;
+                            sessions_changed = true;
+                        }
                     }
                     if let Some((matched_pid, _)) =
                         parsed_lines.iter().find(|(_, cmd)| matches_session(cmd, s))
                     {
                         s.missing_since = None;
                         s.credited_on_missing = false;
+                        if s.installer_name.is_some() {
+                            s.installer_name = None;
+                            sessions_changed = true;
+                        }
                         let row = ledger.entry(id.clone()).or_default();
                         if s.started.is_none() {
                             s.started = Some(Instant::now());
+                            s.started_unix = Some(now_unix());
                             s.pid = Some(*matched_pid);
                             row.session_count += 1;
                             row.last_session_seconds = 0;
                             dirty = true;
+                            sessions_changed = true;
                             if s.dedicated_space {
                                 promote_queue.push((Some(*matched_pid), s.app_name_hint.clone()));
                             }
@@ -528,12 +671,24 @@ pub fn track(item: &Value, dedicated_space: bool, was_fullscreen: bool) {
                         keep
                     }
                 });
+                if active.len() != before_len {
+                    sessions_changed = true;
+                }
                 if dirty {
                     let _ = super::write(&file(), &*ledger);
                 }
             }
+            if focus_installer {
+                let _ = tauri::async_runtime::spawn_blocking(|| {
+                    crate::system::game_space::focus_game_window(None, None, true)
+                })
+                .await;
+            }
             for (pid, name_hint) in promote_queue {
                 crate::system::game_space::promote_to_dedicated_space(pid, name_hint);
+            }
+            if sessions_changed {
+                emit_sessions();
             }
             if dirty {
                 emit_updated();
@@ -586,6 +741,9 @@ pub fn track_child(
                 cmd_keywords: vec![],
                 requested: Instant::now(),
                 started: Some(Instant::now()),
+                started_unix: Some(now_unix()),
+                installer_name: None,
+                installer_focused: false,
                 counted: 0,
                 missing_since: None,
                 credited_on_missing: false,
@@ -602,6 +760,7 @@ pub fn track_child(
         let _ = super::write(&file(), &*ledger);
         prev
     };
+    emit_sessions();
     let launched_at = Instant::now();
     tauri::async_runtime::spawn(async move {
         loop {
@@ -642,6 +801,7 @@ pub fn track_child(
                         }
                     }
                 }
+                emit_sessions();
                 if dirty {
                     emit_updated();
                 }

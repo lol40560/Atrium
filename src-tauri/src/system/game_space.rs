@@ -95,6 +95,89 @@ pub fn promote_to_dedicated_space(pid: Option<u32>, app_name: Option<String>) {
     });
 }
 
+pub fn build_focus_window_script(
+    pid: Option<u32>,
+    app_name: Option<&str>,
+    is_wine: bool,
+) -> String {
+    let safe_name = app_name
+        .filter(|n| !is_protected_name(n))
+        .map(escape_applescript);
+    let mut blocks = vec!["set targetProc to missing value".to_string()];
+    if let Some(p) = pid {
+        blocks.push(format!(
+            "try\n\
+               set targetProc to first application process whose unix id is {p}\n\
+             end try"
+        ));
+    }
+    if let Some(ref n) = safe_name {
+        blocks.push(format!(
+            "if targetProc is missing value then\n\
+               try\n\
+                 set targetProc to first application process whose name is \"{n}\"\n\
+               end try\n\
+             end if"
+        ));
+    }
+    if is_wine {
+        blocks.push(
+            "if targetProc is missing value then\n\
+               try\n\
+                 set targetProc to first application process whose name contains \"wine\" or name contains \"CrossOver\"\n\
+               end try\n\
+             end if"
+                .to_string(),
+        );
+    }
+    if blocks.len() == 1 {
+        return "return \"NO_TARGET\"".into();
+    }
+    let lookup = blocks.join("\n");
+    format!(
+        "tell application \"System Events\"\n\
+           {lookup}\n\
+           if targetProc is missing value then return \"NOT_FOUND\"\n\
+           if (name of targetProc) is in {{\"Atrium\", \"Finder\"}} then return \"SKIPPED\"\n\
+           try\n\
+             repeat with w in windows of targetProc\n\
+               try\n\
+                 if (value of attribute \"AXMinimized\" of w) is true then\n\
+                   set value of attribute \"AXMinimized\" of w to false\n\
+                 end if\n\
+               end try\n\
+             end repeat\n\
+           end try\n\
+           set frontmost of targetProc to true\n\
+           return \"FOCUSED\"\n\
+         end tell"
+    )
+}
+
+pub fn focus_game_window(
+    pid: Option<u32>,
+    app_name: Option<String>,
+    is_wine: bool,
+) -> Result<(), String> {
+    let script = build_focus_window_script(pid, app_name.as_deref(), is_wine);
+    if script.contains("NO_TARGET") {
+        return Err("No active window target found.".into());
+    }
+    let out = std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let status_text = String::from_utf8_lossy(&out.stdout);
+    let trimmed = status_text.trim();
+    if out.status.success() && trimmed != "NOT_FOUND" && trimmed != "NO_TARGET" {
+        Ok(())
+    } else if !out.status.success() {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+    } else {
+        Err("Could not find the running game window.".into())
+    }
+}
+
 pub fn return_to_atrium(app: &tauri::AppHandle, restore_fullscreen: bool) {
     if let Some(window) = app.get_webview_window("main") {
         if restore_fullscreen && !window.is_fullscreen().unwrap_or(false) {
@@ -126,5 +209,22 @@ mod tests {
         assert_eq!(build_fullscreen_space_script(None, Some("Atrium")), "return \"NO_TARGET\"");
         assert_eq!(build_fullscreen_space_script(None, Some("Finder")), "return \"NO_TARGET\"");
         assert_eq!(build_fullscreen_space_script(None, Some("Steam")), "return \"NO_TARGET\"");
+    }
+
+    #[test]
+    fn builds_focus_window_script_with_escaping_and_wine_fallback() {
+        let s = build_focus_window_script(Some(101), Some("Game \"One\""), true);
+        assert!(s.contains("unix id is 101"));
+        assert!(s.contains(r#"name is "Game \"One\"""#));
+        assert!(s.contains("name contains \"wine\""));
+        assert!(s.contains("AXMinimized"));
+        assert!(s.contains("set frontmost of targetProc to true"));
+
+        assert_eq!(
+            build_focus_window_script(None, Some("Atrium"), false),
+            "return \"NO_TARGET\""
+        );
+        let wine_only = build_focus_window_script(None, None, true);
+        assert!(wine_only.contains("CrossOver"));
     }
 }

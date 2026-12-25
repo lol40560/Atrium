@@ -15,8 +15,11 @@ import type {
   StreamMode,
   WorkAppRule,
 } from "./library";
+import type { LanguagePref } from "./i18n";
 export type Slot = "poster" | "hero" | "logo";
+export type ArtFitMode = "auto" | "fit" | "fill";
 type Prefs = {
+  language: LanguagePref;
   reduce: boolean;
   autoConsole: boolean;
   dedicatedGameSpace: boolean;
@@ -31,6 +34,7 @@ type Prefs = {
   autoPauseSpotify: boolean;
   tvAgent: string;
   customArt: Record<string, Partial<Record<Slot, string>>>;
+  artFit: Record<string, ArtFitMode>;
   playlists: Record<string, { title: string; uri: string }[]>;
   folders: string[];
   iina: string;
@@ -58,6 +62,7 @@ type Prefs = {
 export const usePrefs = create<Prefs>()(
   persist<Prefs>(
     () => ({
+      language: "auto",
       folders: [],
       reduce: false,
       autoConsole: false,
@@ -73,6 +78,7 @@ export const usePrefs = create<Prefs>()(
       autoPauseSpotify: true,
       tvAgent: "",
       customArt: {},
+      artFit: {},
       playlists: {},
       iina: "",
       tracks: {},

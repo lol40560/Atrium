@@ -1,6 +1,7 @@
 pub mod engine;
 pub mod external;
 pub mod hardware;
+pub mod prereqs;
 pub mod sniffer;
 pub mod verdicts;
 
@@ -285,5 +286,125 @@ pub async fn open_compat_link(url: String) -> Result<(), String> {
         Ok(())
     } else {
         Err("macOS could not open the browser.".into())
+    }
+}
+
+#[tauri::command]
+pub async fn check_prerequisites(
+    state: State<'_, crate::Runtime>,
+    item_id: String,
+) -> Result<Vec<prereqs::PrereqItem>, String> {
+    let item = state.game(&item_id)?;
+    let bottle_path = item["crossoverMeta"]["bottleName"]
+        .as_str()
+        .and_then(|name| locator::bottle(name).ok());
+    tauri::async_runtime::spawn_blocking(move || {
+        prereqs::detect_prerequisites(&item, bottle_path.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn run_prerequisite(
+    state: State<'_, crate::Runtime>,
+    item_id: String,
+    prereq_id: String,
+    custom: String,
+) -> Result<String, String> {
+    let item = state.game(&item_id)?;
+    let bottle_name = item["crossoverMeta"]["bottleName"].as_str().map(String::from);
+    let bottle_path = bottle_name
+        .as_deref()
+        .and_then(|name| locator::bottle(name).ok());
+    let install_dir = item["crossoverMeta"]["installDir"]
+        .as_str()
+        .map(std::path::PathBuf::from);
+    let list = tauri::async_runtime::spawn_blocking({
+        let item = item.clone();
+        let bp = bottle_path.clone();
+        move || prereqs::detect_prerequisites(&item, bp.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let target = list
+        .into_iter()
+        .find(|p| p.id == prereq_id)
+        .ok_or("Prerequisite is no longer listed for this item.")?;
+
+    match target.action_kind.as_str() {
+        "run_bundled" => {
+            let b_name = bottle_name.ok_or("Missing CrossOver bottle name.")?;
+            let inst_root = install_dir
+                .ok_or("Missing game install directory.")?
+                .canonicalize()
+                .map_err(|e| e.to_string())?;
+            let inst_path = std::path::PathBuf::from(
+                target
+                    .installer_path
+                    .ok_or("Missing bundled installer path.")?,
+            )
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+            if !inst_path.starts_with(&inst_root) || !inst_path.is_file() {
+                return Err("Refusing to run installer outside the game folder.".into());
+            }
+            let cx = locator::locate(&custom)?;
+            let flags = prereqs::silent_flags_for_installer(&inst_path);
+            let mut cmd = tokio::process::Command::new(locator::bin(&cx).join("wine"));
+            cmd.args(["--bottle", &b_name])
+                .arg(&inst_path)
+                .args(&flags)
+                .env(
+                    "WINEDLLOVERRIDES",
+                    launcher::merge_winemenubuilder_disable(None),
+                )
+                .env("CX_SKIP_MENUS", "1")
+                .stdin(std::process::Stdio::null());
+            let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+                let _ = tauri::async_runtime::spawn_blocking(|| {
+                    crate::system::game_space::focus_game_window(None, None, true)
+                })
+                .await;
+                let _ = child.wait().await;
+            });
+            Ok(format!("Started {}.", target.name))
+        }
+        "open_crossover" => {
+            let cx = locator::locate(&custom)?;
+            crate::native::scanner::open("-a", &cx).await?;
+            Ok("Opened CrossOver — install the runtime into your bottle.".into())
+        }
+        "install_rosetta" => {
+            let status = tokio::process::Command::new("/usr/sbin/softwareupdate")
+                .args(["--install-rosetta", "--agree-to-license"])
+                .status()
+                .await
+                .map_err(|e| e.to_string())?;
+            if status.success() {
+                Ok("Rosetta 2 installed.".into())
+            } else {
+                Err("Rosetta 2 installation was cancelled or failed.".into())
+            }
+        }
+        "open_download" => {
+            let url = target.download_url.ok_or("Missing download URL.")?;
+            if !prereqs::is_allowed_download_url(&url) {
+                return Err("Unsupported download host.".into());
+            }
+            let status = tokio::process::Command::new("/usr/bin/open")
+                .arg(&url)
+                .status()
+                .await
+                .map_err(|e| e.to_string())?;
+            if status.success() {
+                Ok(format!("Opened {} download page.", target.name))
+            } else {
+                Err("Could not open browser.".into())
+            }
+        }
+        _ => Err("Unsupported prerequisite action.".into()),
     }
 }

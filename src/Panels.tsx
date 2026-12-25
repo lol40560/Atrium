@@ -12,6 +12,7 @@ import { X, Search, ArrowUpRight, FolderOpen, Plus, Copy, Check, RotateCcw, Play
 import { useHardwareProfile } from "./Compat";
 import { type HubItem, type Env, type CompatibilityReport, type ResolutionOverride, sync, label } from "./library";
 import { forced, message, set, usePrefs } from "./runtime";
+import { LANGUAGE_OPTIONS, type LanguagePref, useT } from "./i18n";
 type Shared = { close: () => void; mock: boolean; refresh: () => void };
 export function Modal({
   reduce,
@@ -92,6 +93,7 @@ export function Palette({
 }) {
   const [q, search] = useState(""),
     [i, index] = useState(0);
+  const { t } = useT();
   const results = items.filter((g) =>
     [
       g.title,
@@ -120,7 +122,7 @@ export function Palette({
           aria-controls="matches"
           aria-activedescendant={results[i] ? "match-" + i : undefined}
           value={q}
-          placeholder="Search your library"
+          placeholder={t("empty.searchPlaceholder")}
           onChange={(e) => {
             search(e.target.value);
             index(0);
@@ -177,7 +179,7 @@ export function Palette({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16, ease: EASE }}
             >
-              No matches
+              {t("empty.noMatches")}
             </motion.p>
           )}
         </AnimatePresence>
@@ -205,6 +207,7 @@ export function Settings({
   };
 } & Shared) {
   const p = usePrefs(),
+    { t } = useT(),
     [custom, change] = useState(p.custom),
     [error, fail] = useState(""),
     [diagCopied, setDiagCopied] = useState(false),
@@ -267,7 +270,7 @@ export function Settings({
     try {
       const report =
         mock || !isTauri()
-          ? `### Atrium Diagnostic Report\n- **Atrium:** v1.1.0\n- **Hardware:** ${hw?.summary || "Preview Mac"}\n- **Library:** ${counts?.crossoverGames || 0} CrossOver · ${counts?.nativeGames || 0} macOS Native · ${counts?.roms || 0} ROMs · ${counts?.movies || 0} Movies\n- **Flags:** Mock Library: Yes\n`
+          ? `### Atrium Diagnostic Report\n- **Atrium:** v1.2.0\n- **Hardware:** ${hw?.summary || "Preview Mac"}\n- **Library:** ${counts?.crossoverGames || 0} CrossOver · ${counts?.nativeGames || 0} macOS Native · ${counts?.roms || 0} ROMs · ${counts?.movies || 0} Movies\n- **Flags:** Mock Library: Yes\n`
           : await invoke<string>("diagnostic_report", {
               customCrossover: p.custom || null,
               customIina: p.iina || null,
@@ -302,7 +305,21 @@ export function Settings({
   return (
     <>
       <label className="row">
-        Dev Mock Library
+        {t("settings.language")}
+        <select
+          aria-label={t("settings.language")}
+          value={p.language || "auto"}
+          onChange={(e) => set({ language: e.target.value as LanguagePref })}
+        >
+          {LANGUAGE_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="row">
+        {t("settings.devMock")}
         <input
           type="checkbox"
           disabled={forced || !isTauri()}
@@ -321,7 +338,7 @@ export function Settings({
             : "Use sample games, streaming services and movies."}
       </p>
       <label className="row">
-        Mute interface sounds
+        {t("settings.muteSounds")}
         <input
           type="checkbox"
           checked={p.muted}
@@ -329,7 +346,7 @@ export function Settings({
         />
       </label>
       <label className="row">
-        Auto-pause Spotify when watching movies or TV
+        {t("settings.autoPauseSpotify")}
         <input
           type="checkbox"
           checked={p.autoPauseSpotify}
@@ -338,7 +355,7 @@ export function Settings({
       </label>
       <LivingSettings mock={mock} />
       <EmulatorSettings mock={mock} refresh={refresh} />
-      <Collapsible title="Storage & Cache">
+      <Collapsible title={t("settings.storageCache")}>
         <p>
           Safe cleanup — never touches game saves, bottle configs, or active
           downloads.
@@ -493,9 +510,19 @@ export function BottleSettingsDrawer({
   onPlay?: () => void;
 }) {
   const p = usePrefs(),
+    { t } = useT(),
     cx = game.crossoverMeta,
     name = cx?.bottleName,
     custom = p.custom;
+  const [uninstallConfirm, setUninstallConfirm] = useState(false);
+  const [uninstallMsg, setUninstallMsg] = useState("");
+  const sizeBytes = game.crossoverMeta?.sizeOnDiskBytes || 0;
+  const sizeLabel =
+    sizeBytes >= 1_000_000_000
+      ? (sizeBytes / 1_000_000_000).toFixed(1) + " GB"
+      : sizeBytes >= 1_000_000
+        ? Math.round(sizeBytes / 1_000_000) + " MB"
+        : "local files";
   const displayQuery = useQuery({
     queryKey: ["display-info", mock],
     enabled: !!cx,
@@ -936,9 +963,124 @@ export function BottleSettingsDrawer({
           disabled={mock}
           onClick={() => run(() => invoke("reveal", { id: game.id }))}
         >
-          Reveal in Finder
+          {t("drawer.revealFinder")}
           <FolderOpen />
         </button>
+        {(cx || game.nativeMeta) && !game.appMissing && (
+          <AnimatePresence mode="wait" initial={false}>
+            {uninstallConfirm ? (
+              <motion.div
+                key="uninstall-confirm"
+                className="uninstallBox"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: EASE }}
+              >
+                <p role="alert">
+                  {t("drawer.uninstallConfirm", {
+                    title: game.title,
+                    size: sizeLabel,
+                  })}
+                </p>
+                <button
+                  className="wide danger"
+                  onClick={() =>
+                    void run(async () => {
+                      if (mock || !isTauri()) {
+                        setUninstallMsg(`Preview · Moved ${game.title} to Trash.`);
+                        setUninstallConfirm(false);
+                        return;
+                      }
+                      const res = await invoke<{
+                        freedBytes: number;
+                        message: string;
+                      }>("uninstall_game", {
+                        id: game.id,
+                        mode: "trash",
+                        custom,
+                      });
+                      setUninstallMsg(res.message);
+                      setUninstallConfirm(false);
+                      refresh();
+                      close();
+                    })
+                  }
+                >
+                  <Trash2 size={15} />
+                  {t("drawer.uninstallTrash")}
+                </button>
+                {(cx || game.nativeMeta?.steamAppId) && (
+                  <button
+                    className="wide"
+                    onClick={() =>
+                      void run(async () => {
+                        if (mock || !isTauri()) {
+                          setUninstallMsg(`Preview · Opened Steam uninstall.`);
+                          setUninstallConfirm(false);
+                          return;
+                        }
+                        const res = await invoke<{
+                          freedBytes: number;
+                          message: string;
+                        }>("uninstall_game", {
+                          id: game.id,
+                          mode: "steam",
+                          custom,
+                        });
+                        setUninstallMsg(res.message);
+                        setUninstallConfirm(false);
+                      })
+                    }
+                  >
+                    <ArrowUpRight size={15} />
+                    {t("drawer.uninstallSteam")}
+                  </button>
+                )}
+                {game.nativeMeta && !game.nativeMeta.steamAppId && (
+                  <button
+                    className="wide"
+                    onClick={() => {
+                      const oldPath = game.nativeMeta?.appPath;
+                      set({ paths: p.paths.filter((x) => x !== oldPath) });
+                      setUninstallConfirm(false);
+                      refresh();
+                      close();
+                    }}
+                  >
+                    {t("drawer.removeFromAtrium")}
+                  </button>
+                )}
+                <button
+                  className="wide"
+                  onClick={() => setUninstallConfirm(false)}
+                >
+                  {t("modal.cancel")}
+                </button>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="uninstall-idle"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: EASE }}
+              >
+                <button
+                  className="wide danger"
+                  onClick={() => {
+                    setUninstallMsg("");
+                    setUninstallConfirm(true);
+                  }}
+                >
+                  <Trash2 size={15} />
+                  {t("drawer.uninstall")}
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+        {uninstallMsg && <p role="status">{uninstallMsg}</p>}
       </fieldset>
       <CompatSection
         item={game}

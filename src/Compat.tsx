@@ -6,9 +6,11 @@ import {
   ArrowUpRight,
   Check,
   Cpu,
+  Package,
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
+import { useT } from "./i18n";
 import type {
   CompatibilityReport,
   CompatUserVerdict,
@@ -451,6 +453,16 @@ export function CompatHeroPill({
   );
 }
 
+type PrereqItem = {
+  id: string;
+  name: string;
+  status: "missing" | "bundled" | "installed";
+  actionKind: "run_bundled" | "open_crossover" | "install_rosetta" | "open_download";
+  installerPath?: string | null;
+  downloadUrl?: string | null;
+  note: string;
+};
+
 export function CompatSection({
   item,
   mock,
@@ -465,16 +477,66 @@ export function CompatSection({
   refresh: () => void;
 }) {
   const p = usePrefs();
+  const { t } = useT();
   const client = useQueryClient();
   const hw = useHardwareProfile(mock);
   const report = useCompatDetail(item, mock, scope, summary);
   const [busy, setBusy] = useState(false);
+  const [prereqBusy, setPrereqBusy] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [err, setErr] = useState("");
+
+  const prereqsQuery = useQuery({
+    queryKey: ["prereqs", item.id, mock],
+    enabled:
+      item.kind === "crossover_steam" || item.kind === "macos_native",
+    staleTime: 30000,
+    queryFn: () =>
+      mock || !isTauri()
+        ? Promise.resolve<PrereqItem[]>(
+            item.crossoverMeta
+              ? [
+                  {
+                    id: "vcredist",
+                    name: "Visual C++ Redistributable",
+                    status: "bundled",
+                    actionKind: "run_bundled",
+                    note: "Bundled Visual C++ installer included with this game if launch fails.",
+                  },
+                ]
+              : [],
+          )
+        : invoke<PrereqItem[]>("check_prerequisites", { itemId: item.id }),
+  });
 
   if (!report) return null;
   const rec = report.recommendedCrossOver;
   const diffs = rec?.diffs || [];
+  const prereqs = prereqsQuery.data || [];
+
+  async function runPrereq(pr: PrereqItem) {
+    if (prereqBusy) return;
+    setPrereqBusy(pr.id);
+    setErr("");
+    setStatus("");
+    try {
+      if (mock || !isTauri()) {
+        setStatus(`Preview · Would run ${pr.name}.`);
+        return;
+      }
+      const msg = await invoke<string>("run_prerequisite", {
+        itemId: item.id,
+        prereqId: pr.id,
+        custom: p.custom,
+      });
+      setStatus(msg);
+      void prereqsQuery.refetch();
+    } catch (e) {
+      setErr(message(e));
+    } finally {
+      setPrereqBusy(null);
+    }
+  }
 
   async function applySetup(targetScope: "per_game" | "bottle") {
     if (!rec || busy) return;
@@ -583,7 +645,7 @@ export function CompatSection({
   return (
     <section className="compatSection">
       <div className="compatHeader">
-        <h3>Compatibility &amp; Setup</h3>
+        <h3>{t("drawer.compatTitle")}</h3>
         {hw && (
           <span className="compatHw">
             <Cpu size={12} />
@@ -639,11 +701,50 @@ export function CompatSection({
         </div>
       )}
 
+      {prereqs.length > 0 && (
+        <div className="prereqBox">
+          <div className="prereqTitle">
+            <Package size={14} />
+            <span>{t("drawer.prereqsTitle")}</span>
+          </div>
+          {prereqs.map((pr) => {
+            const actionLabel =
+              pr.actionKind === "run_bundled"
+                ? pr.status === "missing"
+                  ? t("drawer.installRuntime")
+                  : t("drawer.runInstaller")
+                : pr.actionKind === "open_crossover"
+                  ? t("drawer.installCrossOver")
+                  : pr.actionKind === "install_rosetta"
+                    ? t("drawer.installRosetta")
+                    : t("drawer.downloadJava");
+            return (
+              <div className="prereqRow" key={pr.id}>
+                <div className="prereqHead">
+                  <strong>{pr.name}</strong>
+                  <span className={"prereqPill " + pr.status}>
+                    {pr.status === "missing" ? "Missing" : "Bundled"}
+                  </span>
+                </div>
+                <small>{pr.note}</small>
+                <button
+                  className={pr.status === "missing" ? "primary" : "glass"}
+                  disabled={prereqBusy === pr.id}
+                  onClick={() => void runPrereq(pr)}
+                >
+                  {prereqBusy === pr.id ? t("hero.opening") : actionLabel}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {diffs.length > 0 && rec && (
         <div className="compatDiffBox">
           <div className="compatDiffTitle">
             <Sparkles size={14} />
-            <span>Recommended Setup</span>
+            <span>{t("drawer.recommendedSetup")}</span>
           </div>
           <div className="compatDiffList">
             {diffs.map((d) => (
@@ -662,26 +763,26 @@ export function CompatSection({
             disabled={busy}
             onClick={() => void applySetup("per_game")}
           >
-            Apply for This Game
+            {t("drawer.applyGame")}
           </button>
           <button
             className="compatTextAction"
             disabled={busy}
             onClick={() => void applySetup("bottle")}
           >
-            Apply to entire Bottle
+            {t("drawer.applyBottle")}
           </button>
         </div>
       )}
 
       <div className="compatFeedback">
-        <h4>On This Mac</h4>
+        <h4>{t("drawer.onThisMac")}</h4>
         <div className="compatRateRow" role="group" aria-label="Compatibility feedback">
           {(
             [
-              ["great", "Runs Great"],
-              ["playable", "Playable"],
-              ["issues", "Issues"],
+              ["great", t("drawer.runsGreat")],
+              ["playable", t("filter.playable")],
+              ["issues", t("drawer.issues")],
             ] as const
           ).map(([rating, label]) => (
             <button

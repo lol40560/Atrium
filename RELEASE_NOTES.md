@@ -1,6 +1,6 @@
-# Atrium v1.1.0 — Release Notes
+# Atrium v1.2.0 — Release Notes
 
-**Atrium v1.1.0** focuses on **zero-setup media**, **calmer click-to-select controls**, and **Apple Silicon system optimizations**.
+**Atrium v1.2.0** adds **live `Playing` state & hover `Force Quit` controls**, **click-only card selection**, **first-run prerequisite assistance**, **safe Trash game uninstall**, **smart custom poster scaling**, and **9-language i18n support**.
 
 > *Apple built it for work. We disagree.*
 
@@ -17,27 +17,25 @@
 
 ---
 
-## What's New in v1.1.0
+## What's New in v1.2.0
 
-- **Click-to-Select Card UX (Trackpad / Mouse):** Clicking a card on `Home` or `Media` now smoothly focuses it into the Hero stage without accidentally launching it — press the Hero **`Play` / `Launch` / `Resume`** button when you're ready. Clicking a card on `Games` opens its detail drawer with an explicit **`Play`** button. Keyboard `Enter` and controller `A` continue to launch immediately.
-- **Zero-API-Key Subtitle Engine:**
-  - Automatically detects **embedded subtitle tracks** inside `.mkv` / `.mp4` files via `ffprobe` (`--mpv-sid=`).
-  - **Auto-Find Subtitles** now queries free, zero-key sources (**Wyzie Subs** + **Stremio OpenSubtitles v3** via Cinemeta IMDb lookup) prioritizing `zh-TW → zh-CN → English`. No OpenSubtitles account or API key required!
-  - Added **Import Subtitle (`.srt` / `.ass` / `.vtt`)** to automatically align & copy external subtitle files beside your movie.
-- **Zero-API-Key Movie Cover Art Fallback:** Local sidecar images (`poster.jpg` / `folder.jpg` / `fanart.jpg`) → **TMDB** (when key saved) → **Apple iTunes Movie Search** (free, zero key) → offline **macOS QuickLook** thumbnail.
-- **System-Level Optimizations:**
-  - **Dedicated Game Space:** Automatically promotes windowed games into their own macOS fullscreen Space on launch (ignoring tiny splash windows) and returns to Atrium cleanly when the game closes. Toggleable in **Settings → Console & Ambient Mode**.
-  - **Zero-Polling Sleep:** Gamepad polling (80ms) and device/network/playtime background intervals pause completely while Atrium is unfocused or you're in a game, waking instantly when you return.
-  - **Low Power Mode Detection:** Gently warns before launching CrossOver games if macOS Low Power Mode is throttling GPU clocks.
-  - **1-Click "Close Work Apps & Launch":** When memory pressure is high and Console Mode rules are configured, trigger Graceful Quit directly from the warning banner before launching.
-  - **Display-Aware Resolution Recommendation:** Detects your active Mac/external TV display resolution & refresh rate and surfaces a top `Recommended` preset in **Display & Resolution**.
-  - **Storage & Cache Cleaner (`Settings → Storage & Cache`):** Safely view and clear Atrium artwork cache, metadata cache, and disposable Steam HTTP caches without touching saves or bottle configs.
-
----
-
-## Highlights Carried Forward from v1.0.0
-
-- Per-game resolution override, automatic Unreal Engine `GameUserSettings.ini` patching (fixes Hogwarts Legacy & UE4/UE5 resolution locks), and bottle-level **High Resolution Mode (Retina)** toggle.
-- Live Steam download/update progress bars, zero-API-key Steam playtime sync, Family Sharing launch guard, single-active-game switch confirmation, native launcher-handoff tracking (`Roblox`, `Minecraft`), and emulator fast-crash recovery.
-- 3-Tier Compatibility & 1-Click Smart Setup tailored to your Mac hardware (PE32/PE32+ & Mach-O sniffer, 27 curated recipes, cached Steam/AWACY/PCGW intelligence, `On This Mac` verdicts).
-- Console Mode, Ambient Mode, Spotify mini-player, YouTube TV, Safari Web Apps, and minimalist 4-step First-Run Onboarding.
+- **Live `Playing` & `Installing` State + Hover/Focus `Force Quit`:**
+  - The Hero stage now replaces `Play` with a live **`● Playing`** pill (showing session elapsed minutes after 1 min) while a game is running — clicking it brings the game window back to the front.
+  - Hovering over (or focusing) the `Playing` pill smoothly reveals a compact **`Force Quit`** button, which opens a confirmation dialog warning that unsaved progress will be lost before terminating the game.
+  - Running games display a subtle **`● Playing`** badge on their library tiles.
+- **Click-Only Card Selection (Mouse / Trackpad):**
+  - Hovering over cards no longer switches the Hero backdrop or selected game view — clicking a card selects it cleanly (keyboard and gamepad navigation continue to focus normally).
+- **First-Run Setup & Prerequisite Assistant:**
+  - Automatically detects active installer/redistributable/EULA processes (`vc_redist`, `msiexec.exe`, `DXSETUP.exe`, `UE*PrereqSetup`, `.NET`, `Java`), pauses the 18s Steam attention warning, avoids trapping dialogs inside fullscreen Game Spaces, and brings the setup window to the front.
+  - New **Prerequisites & Runtimes** block in the Detail Drawer inspects `_CommonRedist`, bottle `system32` DLLs, macOS **Rosetta 2**, and **Java (Temurin)** with 1-click guided actions.
+- **Safe Game Uninstall (Move to Trash / Steam URI):**
+  - Uninstall CrossOver Steam games, macOS Steam games, standalone `.app` titles, or Retro ROMs right from the Detail Drawer.
+  - Strictly validates paths, blocks uninstall while a game/bottle is running, previews disk space to be freed, and moves files to **macOS Trash** (or opens Steam's native uninstall prompt) — never permanent `rm -rf`.
+- **Smart Custom Poster Scaling (`Auto` / `Fit` / `Fill`):**
+  - Automatically detects wide/landscape custom artwork placed in `2:3` poster slots (e.g., Ace Combat, Minecraft Dungeons II, Roblox) and renders a blurred ambient fill behind a padded `object-fit: contain` foreground so logos are never horizontally clipped.
+  - Added a per-item **Poster Scaling** toggle (`Auto` | `Fit` | `Fill`) in **Customize Artwork…**.
+- **Multi-Language Interface (9 Locales + Auto):**
+  - Supports **English**, **繁體中文**, **简体中文**, **日本語**, **한국어**, **Español**, **Français**, **Deutsch**, and **Português (Brasil)**, auto-detecting your macOS system language by default and switchable in **Settings** or Step 1 of **Onboarding**.
+- **macOS & UI Polish:**
+  - Suppressed Wine `winemenubuilder.exe` menu-stub creation (`WINEDLLOVERRIDES=winemenubuilder.exe=d` + `CX_SKIP_MENUS=1`) to stop macOS Privacy & Security notifications claiming *"Atrium.app was prevented from modifying apps on your Mac."*
+  - Strengthened the translucent obsidian header gradient and Games tab top padding so scrolled filter pills dissolve cleanly behind the navigation bar.

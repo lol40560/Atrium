@@ -88,7 +88,7 @@ header {
   height: 94px;
   padding: 0 var(--edge) 10px;
   z-index: 5;
-  background: linear-gradient(#08090cbd, transparent);
+  background: linear-gradient(180deg, #08090cf5 0%, #08090cd8 62%, transparent 100%);
   text-shadow: 0 1px 8px #000;
 }
 header:before {
@@ -202,6 +202,17 @@ dialog .row > button {
 }
 .ready img {
   opacity: 1;
+}
+.art img.artBackdrop {
+  object-fit: cover;
+  filter: blur(22px) brightness(0.45) saturate(1.25);
+  transform: scale(1.18);
+  pointer-events: none;
+}
+.art img.artContain {
+  object-fit: contain;
+  padding: 10% 7%;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.65));
 }
 .hero {
   height: 100%;
@@ -356,7 +367,7 @@ small {
   margin-left: 10px;
 }
 .page {
-  padding-top: 140px;
+  padding-top: 120px;
 }
 .page h1 {
   font-size: 40px;

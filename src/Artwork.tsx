@@ -3,7 +3,8 @@ import { invoke, convertFileSrc, isTauri } from "@tauri-apps/api/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import { RotateCw, Search, Trash2, Check } from "lucide-react";
-import { usePrefs, set, message, type Slot, forced } from "./runtime";
+import { usePrefs, set, message, type Slot, type ArtFitMode, forced } from "./runtime";
+import { useT } from "./i18n";
 import { Collapsible, EASE, SPRING_PILL } from "./Motion";
 import agent from "./tv-ua.txt?raw";
 
@@ -170,6 +171,8 @@ export function Customize({
   steamAppId?: string;
 }) {
   const art = usePrefs((p) => p.customArt[id]);
+  const fitMode = usePrefs((p) => p.artFit[id] || "auto");
+  const { t } = useT();
   const client = useQueryClient();
   const [mode, setMode] = useState<"sgdb" | "local">("sgdb");
   const [activeSlot, setActiveSlot] = useState<Slot>("poster");
@@ -280,6 +283,40 @@ export function Customize({
   return (
     <>
       <h3>{title}</h3>
+      <div className="row compactRow" style={{ marginBottom: 10 }}>
+        <span style={{ fontSize: 13, color: "var(--muted)" }}>
+          {t("art.posterScaling")}
+        </span>
+        <div className="segmented" role="group" aria-label={t("art.posterScaling")}>
+          {(
+            [
+              ["auto", t("art.fitAuto")],
+              ["fit", t("art.fitContain")],
+              ["fill", t("art.fitCover")],
+            ] as const satisfies readonly (readonly [ArtFitMode, string])[]
+          ).map(([modeKey, labelText]) => (
+            <button
+              key={modeKey}
+              aria-pressed={fitMode === modeKey}
+              onClick={() =>
+                set((p) => ({
+                  artFit: { ...p.artFit, [id]: modeKey },
+                }))
+              }
+            >
+              {fitMode === modeKey && (
+                <motion.span
+                  className="segPill"
+                  layoutId="customize-fit"
+                  transition={SPRING_PILL}
+                  aria-hidden="true"
+                />
+              )}
+              {labelText}
+            </button>
+          ))}
+        </div>
+      </div>
       <div
         className="segmented customizeTabs"
         role="tablist"
@@ -287,8 +324,8 @@ export function Customize({
       >
         {(
           [
-            ["sgdb", "Browse SteamGridDB"],
-            ["local", "Local File"],
+            ["sgdb", t("art.browseSgdb")],
+            ["local", t("art.localFile")],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -468,7 +505,7 @@ export function Customize({
           onClick={() => void clearCache()}
         >
           <Trash2 size={15} />
-          {clearing ? "Clearing…" : "Clear Artwork Cache & Refetch"}
+          {clearing ? "Clearing…" : t("art.clearCache")}
         </button>
         {status && (
           <p className="sgdbStatus" role="status">

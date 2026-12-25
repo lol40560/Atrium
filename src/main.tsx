@@ -64,6 +64,7 @@ import {
 } from "lucide-react";
 import { type HubItem, type Library, samples, sync, label } from "./library";
 import { forced, usePrefs, set, tick, message, useArt } from "./runtime";
+import { useT } from "./i18n";
 import { Modal, Settings, BottleSettingsDrawer, Palette } from "./Panels";
 import {
   BrandScene,
@@ -136,6 +137,7 @@ function Art({
     [visible, show] = useState(kind === "hero" || kind === "logo"),
     [shown, loaded] = useState(""),
     [broken, fail] = useState(""),
+    [ratio, setRatio] = useState<number | null>(null),
     [tone, color] = useState("#354958"),
     [iconError, hide] = useState("");
   useEffect(() => {
@@ -151,6 +153,9 @@ function Art({
   }, [visible]);
   const custom = usePrefs(
     (p) => p.customArt[(p.mock || forced ? "demo:" : "") + game.id],
+  );
+  const fitPref = usePrefs(
+    (p) => p.artFit[(p.mock || forced ? "demo:" : "") + game.id] || "auto",
   );
   const slot = kind === "tile" ? "poster" : kind;
   const path = custom?.[slot];
@@ -174,7 +179,14 @@ function Art({
   const picked = path ? convertFileSrc(path) : null;
   const url =
     picked && picked !== broken ? picked : auto ? convertFileSrc(auto) : base;
+  useEffect(() => {
+    setRatio(null);
+  }, [url]);
   const ready = !!url && shown === url;
+  const useContain =
+    kind === "poster" &&
+    ready &&
+    (fitPref === "fit" || (fitPref === "auto" && ratio !== null && ratio > 0.92));
   const icon = native?.icon && convertFileSrc(native.icon);
   const fallback = !ready && icon && iconError !== icon && kind !== "logo";
   const romFallback = !ready && game.kind === "emulator_rom" && kind !== "logo";
@@ -230,12 +242,22 @@ function Art({
         </span>
       )}
       {kind !== "hero" && !ready && <strong>{game.title}</strong>}
+      {url && broken !== url && useContain && (
+        <img className="artBackdrop" src={url} alt="" aria-hidden="true" draggable={false} />
+      )}
       {url && broken !== url && (
         <img
+          className={useContain ? "artContain" : undefined}
           src={url}
           alt=""
           draggable={false}
-          onLoad={() => loaded(url)}
+          onLoad={(e) => {
+            const img = e.currentTarget;
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              setRatio(img.naturalWidth / img.naturalHeight);
+            }
+            loaded(url);
+          }}
           onError={() => fail(url)}
         />
       )}
@@ -253,7 +275,18 @@ type Panel =
   | "detail"
   | "Add service"
   | null;
+type ActiveSessionInfo = {
+  id: string;
+  title: string;
+  kind: string;
+  bottleName?: string | null;
+  phase: "launching" | "installing" | "running";
+  startedAtUnix?: number | null;
+  installerName?: string | null;
+};
+
 function App({ reduce }: { reduce: boolean }) {
+  const { t } = useT();
   const [ring, highlight] = useState(""),
     [launches, launch] = useState<string[]>([]);
   const { scrollY } = useScroll();
@@ -302,6 +335,20 @@ function App({ reduce }: { reduce: boolean }) {
   const [liveSteamStates, setLiveSteamStates] = useState<
     Record<string, SteamAppState>
   >({});
+  const [activeSessions, setActiveSessions] = useState<ActiveSessionInfo[]>(
+    [],
+  );
+  const [installerAlert, setInstallerAlert] = useState<{
+    id: string;
+    title: string;
+    bottleName: string;
+    installerName: string;
+  } | null>(null);
+  const [forceQuitTarget, setForceQuitTarget] =
+    useState<ActiveSessionInfo | null>(null);
+  const [sessionNow, setSessionNow] = useState(() =>
+    Math.floor(Date.now() / 1000),
+  );
   const [steamAttention, setSteamAttention] = useState<{
     id: string;
     title: string;
@@ -335,18 +382,32 @@ function App({ reduce }: { reduce: boolean }) {
       !!launches.length ||
       !!activeGamePrompt ||
       !!steamAttention ||
+      !!installerAlert ||
+      !!forceQuitTarget ||
       !!emulatorCrash ||
       youtubeTvOpen ||
       onboardingOpen,
     tell,
   );
   useEffect(() => {
+    if (!activeSessions.some((s) => s.phase === "running")) return;
+    const id = window.setInterval(
+      () => setSessionNow(Math.floor(Date.now() / 1000)),
+      15000,
+    );
+    return () => clearInterval(id);
+  }, [activeSessions]);
+  useEffect(() => {
     if (mock || !isTauri()) {
       setYoutubeTvOpen(false);
+      setActiveSessions([]);
       return;
     }
     void invoke<boolean>("youtube_tv_open")
       .then((openState) => setYoutubeTvOpen(!!openState))
+      .catch(() => {});
+    void invoke<ActiveSessionInfo[]>("active_sessions")
+      .then((list) => setActiveSessions(list || []))
       .catch(() => {});
     const clearPending = (id: string) => {
       const scoped = scope(id);
@@ -356,6 +417,28 @@ function App({ reduce }: { reduce: boolean }) {
     const listeners = [
       listen<Record<string, SteamAppState>>("steam-state-update", (e) => {
         setLiveSteamStates(e.payload || {});
+      }),
+      listen<ActiveSessionInfo[]>("active-sessions-changed", (e) => {
+        setActiveSessions(e.payload || []);
+        setSessionNow(Math.floor(Date.now() / 1000));
+        if (
+          e.payload?.some(
+            (s) => s.phase === "running" || s.phase === "installing",
+          )
+        ) {
+          for (const s of e.payload) {
+            if (s.phase === "running") clearPending(s.id);
+          }
+        }
+      }),
+      listen<{
+        id: string;
+        title: string;
+        bottleName: string;
+        installerName: string;
+      }>("steam-installer-running", (e) => {
+        if (e.payload?.id) clearPending(e.payload.id);
+        setInstallerAlert(e.payload);
       }),
       listen<{ id: string }>("steam-launch-ready", (e) => {
         if (e.payload?.id) clearPending(e.payload.id);
@@ -577,6 +660,13 @@ function App({ reduce }: { reduce: boolean }) {
   const movieSettings = () => open("Movie settings");
   const stream = game?.kind === "streaming_web" ? game : undefined;
   const waking = game && launches.includes(scope(game.id));
+  const heroSession = game
+    ? activeSessions.find((s) => s.id === game.id)
+    : undefined;
+  const heroSessionMins =
+    heroSession?.phase === "running" && heroSession.startedAtUnix
+      ? Math.floor(Math.max(0, sessionNow - heroSession.startedAtUnix) / 60)
+      : 0;
   const setup = stream && needsSetup(stream);
   const heroSteamBusy = game ? steamBusyState(game) : undefined;
   const heroOfflineNet = !!game && !devices.online && requiresNetwork(game);
@@ -1242,6 +1332,8 @@ function App({ reduce }: { reduce: boolean }) {
     const offlineNet = !devices.online && requiresNetwork(g);
     const movieDownloading = !!g.movieMeta?.downloading;
     const tvRunning = g.id === "web:youtube" && youtubeTvOpen;
+    const tileSession = activeSessions.find((s) => s.id === g.id);
+    const tilePlaying = tileSession?.phase === "running";
     const tileCompat = compatSummaries[g.id];
     const showCompatCorner =
       tileCompat &&
@@ -1252,13 +1344,13 @@ function App({ reduce }: { reduce: boolean }) {
     const badgeText = g.offlineDrive
       ? `Drive Offline · ${g.offlineDrive}`
       : g.appMissing
-        ? "App Not Found"
+        ? t("hero.appNotFound")
         : movieDownloading
           ? "Downloading…"
           : busy
             ? steamStateLabel(busy)
             : offlineNet
-              ? "Offline"
+              ? t("badge.offline")
               : "";
     const tile = (
       <motion.button
@@ -1278,25 +1370,6 @@ function App({ reduce }: { reduce: boolean }) {
           ((!poster || g.movieMeta) && g.id === game?.id ? "chosen" : "")
         }
         aria-label={g.title}
-        onMouseMove={(event) => {
-          // Don't replace the hero when the rail reorders under a stationary cursor.
-          if (
-            panel ||
-            hoverTarget.current === event.currentTarget ||
-            !document.hasFocus()
-          )
-            return;
-          hoverTarget.current = event.currentTarget;
-          clearTimeout(timer.current);
-          timer.current = window.setTimeout(() => {
-            highlight(slot);
-            focus(g);
-          }, 180);
-        }}
-        onMouseLeave={() => {
-          hoverTarget.current = null;
-          clearTimeout(timer.current);
-        }}
         onFocus={() => {
           highlight(slot);
           focus(g);
@@ -1360,20 +1433,23 @@ function App({ reduce }: { reduce: boolean }) {
                 {badgeText}
               </motion.span>
             )}
-            {!badgeText && tvRunning && (
+            {!badgeText && (tvRunning || tilePlaying) && (
               <motion.span
-                key="tv-running"
+                key={tilePlaying ? "game-playing" : "tv-running"}
                 className="offlineBadge runningBadge glass"
                 initial={reduce ? false : { opacity: 0, y: 4, scale: 0.94 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 4, scale: 0.94 }}
                 transition={{ duration: 0.18, ease: EASE }}
               >
-                <span className="runningDot" aria-hidden="true" />
-                Running
+                <span
+                  className={"runningDot" + (tilePlaying ? " pulse" : "")}
+                  aria-hidden="true"
+                />
+                {tilePlaying ? t("badge.playing") : t("badge.running")}
               </motion.span>
             )}
-            {!badgeText && !tvRunning && showCompatCorner && tileCompat && (
+            {!badgeText && !tvRunning && !tilePlaying && showCompatCorner && tileCompat && (
               <motion.span
                 key="compat-pill"
                 className="offlineBadge compatTilePill glass"
@@ -1464,13 +1540,19 @@ function App({ reduce }: { reduce: boolean }) {
             Atrium
           </div>
           <nav>
-            {(["Home", "Games", "Media"] as const).map((t) => (
+            {(
+              [
+                ["Home", t("nav.home")],
+                ["Games", t("nav.games")],
+                ["Media", t("nav.media")],
+              ] as const
+            ).map(([tabId, tabLabel]) => (
               <button
-                key={t}
-                aria-current={t === tab ? "page" : undefined}
-                onClick={() => switchTab(t)}
+                key={tabId}
+                aria-current={tabId === tab ? "page" : undefined}
+                onClick={() => switchTab(tabId)}
               >
-                {t === tab && (
+                {tabId === tab && (
                   <motion.span
                     className="navPill"
                     layoutId={reduce ? undefined : "atrium-nav-pill"}
@@ -1478,7 +1560,7 @@ function App({ reduce }: { reduce: boolean }) {
                     aria-hidden="true"
                   />
                 )}
-                {t}
+                {tabLabel}
               </button>
             ))}
           </nav>
@@ -1619,7 +1701,57 @@ function App({ reduce }: { reduce: boolean }) {
                         )}
                       </motion.div>
                       <div className="actions">
-                        {heroSteamBusy ? (
+                        {heroSession?.phase === "running" ? (
+                          <div className="playingGroup">
+                            <button
+                              className="playingBtn"
+                              onClick={() => {
+                                if (mock || !isTauri()) {
+                                  tell(`Preview · Focusing ${game.title}`);
+                                  return;
+                                }
+                                void invoke("focus_active_game", {
+                                  id: game.id,
+                                }).catch((e) => tell(message(e)));
+                              }}
+                            >
+                              <span
+                                className="runningDot pulse"
+                                aria-hidden="true"
+                              />
+                              {t("hero.playing")}
+                              {heroSessionMins >= 1
+                                ? ` · ${heroSessionMins}m`
+                                : ""}
+                            </button>
+                            <button
+                              className="forceQuitBtn"
+                              onClick={() => setForceQuitTarget(heroSession)}
+                            >
+                              {t("hero.forceQuit")}
+                            </button>
+                          </div>
+                        ) : heroSession?.phase === "installing" ? (
+                          <>
+                            <span
+                              className="glass steamStatusPill"
+                              role="status"
+                            >
+                              <span className="pulseDot" />
+                              {t("hero.installing")}
+                            </span>
+                            <button
+                              className="glass"
+                              onClick={() =>
+                                void invoke("focus_active_game", {
+                                  id: game.id,
+                                }).catch((e) => tell(message(e)))
+                              }
+                            >
+                              {t("hero.bringToFront")}
+                            </button>
+                          </>
+                        ) : heroSteamBusy ? (
                           <>
                             <span className="glass steamStatusPill" role="status">
                               <Download size={15} />
@@ -1632,7 +1764,7 @@ function App({ reduce }: { reduce: boolean }) {
                               }
                             >
                               <ArrowUpRight size={17} />
-                              Open Steam
+                              {t("hero.openSteam")}
                             </button>
                           </>
                         ) : game.movieMeta?.downloading ? (
@@ -1697,22 +1829,22 @@ function App({ reduce }: { reduce: boolean }) {
                               <Play fill="currentColor" size={18} />
                             )}
                             {waking
-                              ? "Opening…"
+                              ? t("hero.opening")
                               : heroOfflineNet
-                                ? "Offline"
+                                ? t("badge.offline")
                                 : heroTvRunning
-                                  ? "Focus YouTube TV"
+                                  ? t("hero.focusTv")
                                   : game.id === "web:spotify"
-                                    ? "Open player"
+                                    ? t("hero.openPlayer")
                                     : setup
-                                      ? "Open in Safari"
+                                      ? t("hero.openSafari")
                                       : stream
-                                        ? "Launch"
+                                        ? t("hero.launch")
                                         : progress(game)
-                                          ? "Resume"
+                                          ? t("hero.resume")
                                           : game.movieMeta && mock
-                                            ? "Preview"
-                                            : "Play"}
+                                            ? t("hero.preview")
+                                            : t("hero.play")}
                           </button>
                         )}
                         <button
@@ -1753,7 +1885,7 @@ function App({ reduce }: { reduce: boolean }) {
                               }}
                             >
                               <Search size={16} />
-                              Auto-Find Subtitles
+                              {t("hero.autoFindSubtitles")}
                             </motion.button>
                           )}
                         </AnimatePresence>
@@ -1843,7 +1975,7 @@ function App({ reduce }: { reduce: boolean }) {
                         </button>
                       </div>
                     ) : (
-                      <h2>Recently Played &amp; Pinned</h2>
+                      <h2>{t("hero.recentlyPlayed")}</h2>
                     )}
                     <div className="flex gap-2">
                       {tab === "Media" && !gallery && (
@@ -1970,7 +2102,7 @@ function App({ reduce }: { reduce: boolean }) {
                 <section className={tab === "Games" ? "page" : "collection"}>
                   <div className="row">
                     <h2>
-                      All Games{" "}
+                      {t("hero.allGames")}{" "}
                       <small>
                         {tab === "Games" ? displayedGames.length : games.length}
                       </small>
@@ -1981,7 +2113,7 @@ function App({ reduce }: { reduce: boolean }) {
                         onClick={() => open("Settings")}
                       >
                         <Plus />
-                        Manage library
+                        {t("hero.manageLibrary")}
                       </button>
                     )}
                   </div>
@@ -2284,7 +2416,99 @@ function App({ reduce }: { reduce: boolean }) {
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {steamAttention && !activeGamePrompt && !warning && (
+        {forceQuitTarget && (
+          <motion.div
+            key="force-quit-modal"
+            className="forceQuitOverlay"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="fq-title"
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: EASE }}
+            onClick={() => setForceQuitTarget(null)}
+          >
+            <motion.div
+              className="forceQuitDialog"
+              initial={reduce ? false : { scale: 0.95, y: 8 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.96, y: 6 }}
+              transition={SPRING_OVERLAY}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 id="fq-title">
+                {t("modal.forceQuitTitle", { title: forceQuitTarget.title })}
+              </h3>
+              <p>{t("modal.forceQuitBody")}</p>
+              <div className="forceQuitActions">
+                <button
+                  autoFocus
+                  className="glass"
+                  onClick={() => setForceQuitTarget(null)}
+                >
+                  {t("modal.cancel")}
+                </button>
+                <button
+                  className="dangerSolid"
+                  onClick={() => {
+                    const target = forceQuitTarget;
+                    setForceQuitTarget(null);
+                    if (mock || !isTauri()) {
+                      setActiveSessions((prev) =>
+                        prev.filter((s) => s.id !== target.id),
+                      );
+                      tell(`Preview · Force quit ${target.title}`);
+                      return;
+                    }
+                    void invoke("stop_active_game", {
+                      id: target.id,
+                      custom: p.custom,
+                    }).catch((e) => tell(message(e), 6000));
+                  }}
+                >
+                  {t("hero.forceQuit")}
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {installerAlert && !activeGamePrompt && !warning && (
+          <motion.div
+            key="steam-installer"
+            className="pressure glass"
+            role="status"
+            initial={reduce ? false : { opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={SPRING_OVERLAY}
+          >
+            <span>
+              {t("modal.installerBanner", {
+                name: installerAlert.installerName,
+                title: installerAlert.title,
+              })}
+            </span>
+            <button
+              className="primary"
+              onClick={() => {
+                void invoke("focus_active_game", {
+                  id: installerAlert.id,
+                }).catch(() => {});
+              }}
+            >
+              {t("hero.bringToFront")}
+            </button>
+            <button className="glass" onClick={() => setInstallerAlert(null)}>
+              {t("modal.dismiss")}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {steamAttention && !activeGamePrompt && !warning && !installerAlert && (
           <motion.div
             key="steam-attention"
             className="pressure glass"

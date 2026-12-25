@@ -16,6 +16,7 @@ import {
   type RomItem,
 } from "./library";
 import { forced, message, set, usePrefs, type Slot } from "./runtime";
+import { useT } from "./i18n";
 
 type PresetsPayload = {
   presets: EmulatorPresetInfo[];
@@ -529,6 +530,7 @@ export function EmulatorSettings({
 export function EmulatorDetailDrawer({
   game,
   mock,
+  close,
   scope,
   compatSummary,
   refresh,
@@ -543,6 +545,7 @@ export function EmulatorDetailDrawer({
   onPlay?: () => void;
 }) {
   const p = usePrefs();
+  const { t } = useT();
   const { data } = useEmulatorPresets(mock);
   const presets = data?.presets || MOCK_PRESETS.presets;
   const cores = data?.cores || [];
@@ -550,6 +553,9 @@ export function EmulatorDetailDrawer({
   const currentEmu = ov.emulatorId || game.emulatorMeta.emulatorId;
   const currentCore = ov.corePath ?? game.emulatorMeta.corePath ?? "";
   const [error, setError] = useState("");
+  const [uninstallConfirm, setUninstallConfirm] = useState(false);
+  const [uninstallBusy, setUninstallBusy] = useState(false);
+  const [uninstallMsg, setUninstallMsg] = useState("");
 
   const allEmus = [
     ...presets.map((x) => ({ id: x.id, name: x.name })),
@@ -646,6 +652,64 @@ export function EmulatorDetailDrawer({
         Reveal ROM in Finder
         <FolderOpen size={16} />
       </button>
+      {uninstallConfirm ? (
+        <div className="uninstallBox">
+          <p role="alert">
+            {t("drawer.uninstallConfirm", {
+              title: game.title,
+              size: formatBytes(game.emulatorMeta.fileSizeBytes) || "ROM",
+            })}
+          </p>
+          <button
+            className="wide danger"
+            disabled={uninstallBusy}
+            onClick={() => {
+              setUninstallBusy(true);
+              setError("");
+              if (mock || !isTauri()) {
+                setUninstallMsg(`Preview · Moved ${game.title} to Trash.`);
+                setUninstallConfirm(false);
+                setUninstallBusy(false);
+                return;
+              }
+              void invoke<{ freedBytes: number; message: string }>(
+                "uninstall_game",
+                { id: game.id, mode: "trash", custom: p.custom },
+              )
+                .then((res) => {
+                  setUninstallMsg(res.message);
+                  setUninstallConfirm(false);
+                  refresh();
+                  close();
+                })
+                .catch((e) => setError(message(e)))
+                .finally(() => setUninstallBusy(false));
+            }}
+          >
+            <Trash2 size={15} />
+            {t("drawer.uninstallTrash")}
+          </button>
+          <button
+            className="wide"
+            disabled={uninstallBusy}
+            onClick={() => setUninstallConfirm(false)}
+          >
+            {t("modal.cancel")}
+          </button>
+        </div>
+      ) : (
+        <button
+          className="wide danger"
+          onClick={() => {
+            setUninstallMsg("");
+            setUninstallConfirm(true);
+          }}
+        >
+          <Trash2 size={15} />
+          {t("drawer.uninstall")}
+        </button>
+      )}
+      {uninstallMsg && <p role="status">{uninstallMsg}</p>}
       <p className="romFolderPath mt-4">{game.emulatorMeta.romPath}</p>
       {error && <p role="alert">{error}</p>}
       <CompatSection

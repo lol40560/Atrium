@@ -40,6 +40,17 @@ pub fn stop(app: &Path, b: &Path) -> Result<(), String> {
         Err("Could not stop bottle".into())
     }
 }
+/// Prevent Wine's `winemenubuilder.exe` from writing `.app` launcher stubs into
+/// `~/Applications/CrossOver/`, which triggers macOS App Management popups
+/// attributed to `Atrium.app`.
+pub fn merge_winemenubuilder_disable(existing: Option<&str>) -> String {
+    match existing.map(str::trim).filter(|s| !s.is_empty()) {
+        None => "winemenubuilder.exe=d".into(),
+        Some(s) if s.to_ascii_lowercase().contains("winemenubuilder") => s.to_owned(),
+        Some(s) => format!("{s};winemenubuilder.exe=d"),
+    }
+}
+
 fn command(
     app: &Path,
     name: &str,
@@ -67,6 +78,8 @@ fn command(
             return Err(format!("Unsupported override {key}"));
         }
     }
+    let dll_overrides =
+        merge_winemenubuilder_disable(env.get("WINEDLLOVERRIDES").map(String::as_str));
     let mut cmd = Command::new(bin(app).join("wine"));
     cmd.args([
         "--bottle",
@@ -80,6 +93,8 @@ fn command(
     ])
     .args(extra_args)
     .envs(env)
+    .env("WINEDLLOVERRIDES", dll_overrides)
+    .env("CX_SKIP_MENUS", "1")
     .stdin(Stdio::null());
     Ok(cmd)
 }
@@ -87,6 +102,8 @@ pub async fn open_steam(app: &Path, name: &str) -> Result<(), String> {
     bottle(name)?;
     let mut cmd = Command::new(bin(app).join("wine"));
     cmd.args(["--bottle", name, "--cx-app", "steam.exe"])
+        .env("WINEDLLOVERRIDES", merge_winemenubuilder_disable(None))
+        .env("CX_SKIP_MENUS", "1")
         .stdin(Stdio::null());
     let mut child = tokio::process::Command::from(cmd)
         .spawn()
@@ -177,5 +194,18 @@ mod tests {
         assert!(cmd
             .get_envs()
             .any(|(k, v)| k == "CX_BOTTLE" && v.unwrap() == "Game Space"));
+    }
+    #[test]
+    fn disables_winemenubuilder_without_clobbering_existing_overrides() {
+        assert_eq!(merge_winemenubuilder_disable(None), "winemenubuilder.exe=d");
+        assert_eq!(merge_winemenubuilder_disable(Some("")), "winemenubuilder.exe=d");
+        assert_eq!(
+            merge_winemenubuilder_disable(Some("dinput8=n,b")),
+            "dinput8=n,b;winemenubuilder.exe=d"
+        );
+        assert_eq!(
+            merge_winemenubuilder_disable(Some("dinput8=n,b;winemenubuilder.exe=n")),
+            "dinput8=n,b;winemenubuilder.exe=n"
+        );
     }
 }
