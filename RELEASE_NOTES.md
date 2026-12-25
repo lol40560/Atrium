@@ -1,8 +1,8 @@
-# Atrium v1.3.1 — Release Notes
+# Atrium v1.4.0 — Release Notes
 
-**Atrium v1.3.1** upgrades the first-run **Onboarding** into a frameless, living-room console boot experience inspired by PS5 / Apple TV — eliminating visible native scrollbars, vertical button jumps, and modal box framing.
+**Atrium v1.4.0** introduces the **Liquid-Obsidian** visual redesign across the living-room hub and upgrades the first-run **Onboarding** into a pure-black kinetic vector boot sequence.
 
-> *Apple built it for work. We disagree.*
+> *Your Mac, in living-room mode.*
 
 ---
 
@@ -17,17 +17,22 @@
 
 ---
 
-## What's New in v1.3.1
+## What's New in v1.4.0
 
-- **Frameless Console-Grade Onboarding:**
-  - **Zero Scrollbars & Full-Viewport Lock:** Locks scrolling on `html`, `body`, and `#root` while Onboarding is active (guaranteed cleanup on finish, skip, or unmount), marks the background shell `inert`, and uses `position: fixed; inset: 0; overflow: hidden;` instead of `100vh`.
-  - **3-Zone Zero-Jump Shell:** Fixed top bar (top-left Globe **Language Pill** cleared past macOS traffic lights, top-right `Skip` hidden on Step 4), frameless centered content stage (`max-width: 740px`), and fixed pinned bottom bar keeping `Back`, the 4-dot progress indicator, and primary CTA aligned on the exact same vertical baseline across all 4 steps.
-  - **Ambient Motion:** GPU-composited cool slate/indigo radial glow shifting gently across steps `0 → 3` with a subtle static grain overlay (`2.6%` opacity) and smooth exit reveal (`scale: 1 → 1.04`, `opacity: 1 → 0`, `320ms`), honoring `prefers-reduced-motion`.
-  - **Step Enhancements:** Staggered Welcome boot ceremony; sequential `95ms` scan-spinner → checkmark reveals on Step 2 with conditional footer summary; 4-column service-accented streaming mini-tiles (`YouTube`, `Spotify`, `Netflix`, `Disney+`), 2-column folder/app cards, and collapsed advanced API-key footer toggle on Step 3; upgraded 2×2 shortcut grid with live green controller badge on Step 4.
-  - **Keyboard & Gamepad Navigation:** Clean `ArrowLeft` / `ArrowRight` / `Enter` handling (ignoring inputs/selects/focused buttons) plus lightweight gamepad polling (`D-Pad` / stick, `A` confirm, `B` back) with dynamic control hints.
+- **Pure-Black Kinetic Vector Onboarding:**
+  - **Flat OLED `#000000` Canvas:** Removed the rounded-square glass logo container, radial spotlight glows, fog gradients, and grain overlay for an uncluttered Apple/PS5-inspired boot screen.
+  - **Double-Door Vector Morph:** The standalone white vector **A** mark retracts its inner strut and opens outward symmetrically like double doors, unmasking the **Atrium** wordmark before dissolving completely away (`Web Animations API`).
+  - **Minimal Delayed Chrome & Replay:** Language selector, `Replay` button (`R` key), `Skip`, unified centered `Get Started` pill CTA, and spring pagination dots fade in only after the wordmark settles.
+  - **Refined Copy & Reduced Motion:** Updated tagline copy (*"Your Mac, in living-room mode."*) with matching Traditional/Simplified Chinese translations, and full `prefers-reduced-motion` support jumping straight to the settled state.
+
+- **Liquid-Obsidian Visual Redesign:**
+  - Deep OLED `#06070a` surface hierarchy with specular liquid-glass styling and dynamic hero ambient tinting.
+  - Centered 3-column floating navigation island with non-wrapping clock and `⌘K` quick-launch controls.
+  - De-cluttered hero metadata strip, floating detached detail drawer sheet (`26px` radius), inset settings groups, and 2×2 quick-action tiles.
 
 ---
 
-## Carried Forward from v1.3.0
+## Carried Forward from v1.3.x
 
+- Frameless 3-zone Onboarding with zero native scrollbars, keyboard (`←`/`→`/`Enter`), and gamepad navigation.
 - Console Mode auto-fullscreen, Media Pause Overlay with quick subtitle switcher (IINA IPC + YouTube TV), In-Game Quick Overlay (`⌘⇧G`), categorized animated Game Detail Drawer tabs with smart deep-linking, and full top-bar gamepad navigation.

@@ -1564,6 +1564,17 @@ function App({ reduce }: { reduce: boolean }) {
             )}
           </AnimatePresence>
         </span>
+        {(g.played || g.movieMeta?.year || g.crossoverMeta?.bottleName) && (
+          <span className="captionSub">
+            {g.movieMeta
+              ? [g.movieMeta.year, g.movieMeta.runtimeMinutes ? `${Math.floor(g.movieMeta.runtimeMinutes / 60)}h ${g.movieMeta.runtimeMinutes % 60}m` : ""].filter(Boolean).join(" · ")
+              : g.crossoverMeta
+                ? [g.crossoverMeta.bottleName, g.played ? timePlayed(g.played).replace(" played", "") : ""].filter(Boolean).join(" · ")
+                : g.played
+                  ? timePlayed(g.played).replace(" played", "")
+                  : ""}
+          </span>
+        )}
       </motion.button>
     );
     return poster ? (
@@ -1595,6 +1606,16 @@ function App({ reduce }: { reduce: boolean }) {
   return (
     <>
       <div
+        className="atriumAmbientGlow"
+        aria-hidden="true"
+        style={
+          game?.artwork.accentColor
+            ? ({ "--ambient-tint": game.artwork.accentColor } as React.CSSProperties)
+            : undefined
+        }
+      />
+      <div className="atriumGrain" aria-hidden="true" />
+      <div
         className={ambient.idle ? "shell resting" : "shell"}
         inert={ambient.idle || onboardingOpen}
       >
@@ -1605,7 +1626,7 @@ function App({ reduce }: { reduce: boolean }) {
             </svg>
             Atrium
           </div>
-          <nav>
+          <nav className="navIsland">
             {pad && (
               <span className="padHintPill" aria-hidden="true">
                 L1
@@ -1754,17 +1775,41 @@ function App({ reduce }: { reduce: boolean }) {
                         <motion.h1 variants={rise} aria-label={game.title}>
                           <Art key={game.id} game={game} kind="logo" />
                         </motion.h1>
-                        {game.kind === "emulator_rom"
-                          ? romMetaLine && (
-                              <motion.span variants={rise} className="playtime">
-                                {romMetaLine}
-                              </motion.span>
-                            )
-                          : !!game.played && (
-                              <motion.span variants={rise} className="playtime">
-                                {timePlayed(game.played)}
-                              </motion.span>
-                            )}
+                        <motion.div variants={rise} className="heroMetaStrip">
+                          {game.kind === "emulator_rom"
+                            ? romMetaLine && (
+                                <span className="metaText">{romMetaLine}</span>
+                              )
+                            : !!game.played && (
+                                <span className="metaText">
+                                  {timePlayed(game.played)}
+                                </span>
+                              )}
+                          {technical && (
+                            <button
+                              className="metaChip"
+                              aria-label={
+                                stream
+                                  ? "Launch settings for " + game.title
+                                  : undefined
+                              }
+                              onClick={() =>
+                                openDetail(
+                                  game.crossoverMeta ? "engine" : "overview",
+                                )
+                              }
+                            >
+                              {movie && <Subtitles size={13} />}
+                              <span className="truncate">{technical}</span>
+                            </button>
+                          )}
+                          {heroCompat && heroCompat.tier !== "blocked" && (
+                            <CompatHeroPill
+                              report={heroCompat}
+                              onClick={() => openDetail("compat")}
+                            />
+                          )}
+                        </motion.div>
                         {movie && (
                           <motion.div variants={rise}>
                             <MovieInfo movie={movie} />
@@ -1924,29 +1969,14 @@ function App({ reduce }: { reduce: boolean }) {
                           </button>
                         )}
                         <button
-                          className="glass tech"
-                          aria-label={
-                            stream
-                              ? "Launch settings for " + game.title
-                              : undefined
-                          }
+                          className="glass round"
+                          aria-label={"Settings for " + game.title}
                           onClick={() =>
                             openDetail(game.crossoverMeta ? "engine" : "overview")
                           }
                         >
-                          <span className="truncate">{technical}</span>
-                          {movie ? (
-                            <Subtitles size={18} />
-                          ) : (
-                            <SlidersHorizontal size={16} />
-                          )}
+                          <SlidersHorizontal size={17} />
                         </button>
-                        {heroCompat && heroCompat.tier !== "blocked" && (
-                          <CompatHeroPill
-                            report={heroCompat}
-                            onClick={() => openDetail("compat")}
-                          />
-                        )}
                         <AnimatePresence initial={false}>
                           {movie && (
                             <motion.button

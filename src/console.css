@@ -14,10 +14,12 @@ main {
 }
 .focusRing {
   position: absolute;
-  inset: -5px;
-  border-radius: 16px;
-  border: 1.5px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 12px #d4eaff26;
+  inset: -4px;
+  border-radius: 19px;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 0 18px rgba(212, 234, 255, 0.24),
+    inset 0 0 10px rgba(255, 255, 255, 0.08);
   pointer-events: none;
   z-index: 2;
 }
@@ -25,12 +27,12 @@ main {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 12px;
+  border-radius: 16px;
   pointer-events: none;
-  background: linear-gradient(#fff2, transparent 26%);
-  box-shadow: inset 0 1px #ffffff55;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 28%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
   opacity: 0;
-  transition: opacity 0.25s;
+  transition: opacity 0.26s ease;
 }
 .card:is(:hover, :root:not([data-pointer]) :focus-visible) .frame:after {
   opacity: 1;

@@ -2,15 +2,19 @@
 
 .compatHeroPill {
   font:
-    550 13px -apple-system,
-    BlinkMacSystemFont,
-    "PingFang TC",
-    sans-serif;
-  height: 50px;
-  padding: 0 18px;
-  gap: 8px;
-  background: rgba(21, 24, 29, 0.56);
-  max-width: 260px;
+    560 11.5px ui-monospace,
+    SFMono-Regular,
+    monospace;
+  height: 28px;
+  padding: 0 11px;
+  gap: 6px;
+  border-radius: 999px;
+  background: rgba(14, 17, 24, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(24px) saturate(140%);
+  max-width: 240px;
 }
 
 .compatHeroPill.tier-blocked {
@@ -60,9 +64,8 @@
 }
 
 .compatSection {
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 4px;
+  padding-top: 4px;
 }
 
 .compatHeader {

@@ -17,6 +17,7 @@ import {
   Monitor,
   Music2,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
   Tv,
@@ -55,13 +56,32 @@ const STREAM_TOGGLES = [
 ] as const;
 
 const CONSOLE_EASE = [0.22, 1, 0.36, 1] as const;
+const DOOR_EASE_CSS = "cubic-bezier(0.22, 1, 0.36, 1)";
+const INTRO_DURATION_MS = 2350;
 
-const AMBIENT_TRANSFORMS = [
-  "translate3d(0%, 0%, 0) scale(1)",
-  "translate3d(-3.5%, 2%, 0) scale(1.04)",
-  "translate3d(3%, -2%, 0) scale(1.06)",
-  "translate3d(0%, -3.5%, 0) scale(1.08)",
-] as const;
+// Exact Atrium A mark decomposed into three architectural SVG planes (viewBox 0 0 512 512).
+// Right door overlaps the vertical peak seam by 1.2 SVG units so zero anti-alias hairline shows at t=0.
+const LEFT_DOOR_PATH = "M92 383 230 119h52L148 383Z";
+const STRUT_PATH = "M195 383 305 171v103l-56 109Z";
+const RIGHT_DOOR_PATH = "M303.8 171 420 383h-58l-58.2-109Z";
+
+function readInitialIntroMs(): number | null {
+  try {
+    const raw = new URLSearchParams(window.location.search).get("introMs");
+    if (raw === null || raw.trim() === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(0, Math.min(INTRO_DURATION_MS + 500, n)) : null;
+  } catch {
+    return null;
+  }
+}
+
+declare global {
+  interface Window {
+    __atriumSeekIntro?: (ms: number) => void;
+    __atriumReplayIntro?: () => void;
+  }
+}
 
 const stepVariants = {
   enter: (dir: number) => ({
@@ -149,6 +169,20 @@ export function Onboarding({
   const [resolvedRows, setResolvedRows] = useState(0);
   const [livePadConnected, setLivePadConnected] = useState(connectedPad);
   const [livePadName, setLivePadName] = useState(controllerName || "");
+  const [showKeyHint, setShowKeyHint] = useState(false);
+  const [introDone, setIntroDone] = useState(() => reduce);
+  const [introRunId, setIntroRunId] = useState(0);
+
+  const leftDoorRef = useRef<HTMLDivElement | null>(null);
+  const strutRef = useRef<HTMLDivElement | null>(null);
+  const rightDoorRef = useRef<HTMLDivElement | null>(null);
+  const wordmarkRef = useRef<HTMLHeadingElement | null>(null);
+  const subtitleRef = useRef<HTMLParagraphElement | null>(null);
+  const topBarRef = useRef<HTMLElement | null>(null);
+  const bottomBarRef = useRef<HTMLElement | null>(null);
+  const introAnimsRef = useRef<Animation[]>([]);
+  const introFrozenRef = useRef(false);
+  const initialQueryMsRef = useRef<number | null>(readInitialIntroMs());
 
   const envQuery = useQuery({
     queryKey: ["onboarding-env", mock, p.custom, p.iina],
@@ -207,7 +241,274 @@ export function Onboarding({
     if (clamped === step) return;
     setDir(clamped >= step ? 1 : -1);
     setStep(clamped);
+    if (clamped > 0) {
+      setIntroDone(true);
+    }
   }
+
+  function replayIntro() {
+    introFrozenRef.current = false;
+    initialQueryMsRef.current = null;
+    if (step !== 0) {
+      setDir(-1);
+      setStep(0);
+    }
+    setIntroDone(false);
+    setIntroRunId((n) => n + 1);
+  }
+
+  // Deterministic Web Animations API timeline for the pure-black "A" → "Atrium" double-door morph.
+  useEffect(() => {
+    const cancelAll = () => {
+      for (const a of introAnimsRef.current) {
+        try {
+          a.cancel();
+        } catch {}
+      }
+      introAnimsRef.current = [];
+    };
+
+    const setChromeImmediate = (visible: boolean) => {
+      const opacity = visible ? "1" : "0";
+      const pe = visible ? "auto" : "none";
+      if (topBarRef.current) {
+        topBarRef.current.style.opacity = opacity;
+        topBarRef.current.style.pointerEvents = pe;
+      }
+      if (bottomBarRef.current) {
+        bottomBarRef.current.style.opacity = opacity;
+        bottomBarRef.current.style.pointerEvents = pe;
+      }
+    };
+
+    const setSettledStyles = () => {
+      if (leftDoorRef.current) {
+        leftDoorRef.current.style.opacity = "0";
+        leftDoorRef.current.style.transform = "translate3d(-204px, 0, 0)";
+      }
+      if (strutRef.current) {
+        strutRef.current.style.opacity = "0";
+        strutRef.current.style.transform = "scaleY(0.1)";
+      }
+      if (rightDoorRef.current) {
+        rightDoorRef.current.style.opacity = "0";
+        rightDoorRef.current.style.transform = "translate3d(180px, 0, 0)";
+      }
+      if (wordmarkRef.current) {
+        wordmarkRef.current.style.opacity = "1";
+        wordmarkRef.current.style.clipPath = "inset(0 0% 0 0%)";
+        wordmarkRef.current.style.letterSpacing = "-0.045em";
+        wordmarkRef.current.style.transform = "scale(1)";
+      }
+      if (subtitleRef.current) {
+        subtitleRef.current.style.opacity = "1";
+        subtitleRef.current.style.transform = "translate3d(0, 0, 0)";
+      }
+      setChromeImmediate(true);
+    };
+
+    if (step !== 0) {
+      cancelAll();
+      setChromeImmediate(true);
+      setIntroDone(true);
+      return;
+    }
+
+    if (reduce) {
+      cancelAll();
+      setSettledStyles();
+      setIntroDone(true);
+      return;
+    }
+
+    const leftEl = leftDoorRef.current;
+    const strutEl = strutRef.current;
+    const rightEl = rightDoorRef.current;
+    const wordEl = wordmarkRef.current;
+    const subEl = subtitleRef.current;
+    const topEl = topBarRef.current;
+    const botEl = bottomBarRef.current;
+    if (!leftEl || !strutEl || !rightEl || !wordEl || !subEl || !topEl || !botEl) {
+      return;
+    }
+
+    cancelAll();
+    const anims: Animation[] = [];
+
+    const run = (
+      el: HTMLElement,
+      keyframes: Keyframe[],
+      duration: number,
+      delay = 0,
+      easing = DOOR_EASE_CSS,
+    ) => {
+      const a = el.animate(keyframes, {
+        duration,
+        delay,
+        easing,
+        fill: "both",
+      });
+      anims.push(a);
+      return a;
+    };
+
+    // 1. Inner crossbar strut retracts vertically and dissolves (360ms -> 820ms)
+    run(
+      strutEl,
+      [
+        { opacity: 1, transform: "scaleY(1)" },
+        { opacity: 0, transform: "scaleY(0.1)" },
+      ],
+      460,
+      360,
+      "cubic-bezier(0.32, 0.72, 0, 1)",
+    );
+
+    // 2. Doors slide outward symmetrically in a separate transform timeline (440ms -> 1740ms)
+    //    At t=980ms both crisp pure-white doors frame "Atrium" cleanly with balanced negative space.
+    run(
+      leftEl,
+      [
+        { transform: "translate3d(0px, 0, 0)" },
+        { transform: "translate3d(-204px, 0, 0)" },
+      ],
+      1300,
+      440,
+      DOOR_EASE_CSS,
+    );
+    run(
+      rightEl,
+      [
+        { transform: "translate3d(0px, 0, 0)" },
+        { transform: "translate3d(180px, 0, 0)" },
+      ],
+      1300,
+      440,
+      DOOR_EASE_CSS,
+    );
+
+    // 3. Door opacity stays crisp #FFFFFF through the reveal, then fades cleanly away (1140ms -> 1680ms)
+    run(
+      leftEl,
+      [{ opacity: 1 }, { opacity: 0 }],
+      540,
+      1140,
+      "cubic-bezier(0.4, 0, 0.2, 1)",
+    );
+    run(
+      rightEl,
+      [{ opacity: 1 }, { opacity: 0 }],
+      540,
+      1140,
+      "cubic-bezier(0.4, 0, 0.2, 1)",
+    );
+
+    // 4. "Atrium" wordmark unmasks outward from center opening geometry (500ms -> 1340ms)
+    run(
+      wordEl,
+      [
+        {
+          clipPath: "inset(0 50% 0 50%)",
+          letterSpacing: "-0.095em",
+          transform: "scale(0.95)",
+        },
+        {
+          clipPath: "inset(0 0% 0 0%)",
+          letterSpacing: "-0.045em",
+          transform: "scale(1)",
+        },
+      ],
+      840,
+      500,
+      DOOR_EASE_CSS,
+    );
+    run(
+      wordEl,
+      [{ opacity: 0 }, { opacity: 1 }],
+      260,
+      500,
+      "ease-out",
+    );
+
+    // 5. Subtitle settles cleanly under the wordmark (1480ms -> 1980ms)
+    run(
+      subEl,
+      [
+        { opacity: 0, transform: "translate3d(0, 8px, 0)" },
+        { opacity: 1, transform: "translate3d(0, 0, 0)" },
+      ],
+      500,
+      1480,
+      DOOR_EASE_CSS,
+    );
+
+    // 6. Minimal top bar & bottom dock fade in only after wordmark settles (1750ms -> 2350ms)
+    run(
+      topEl,
+      [
+        { opacity: 0, pointerEvents: "none" },
+        { opacity: 1, pointerEvents: "auto" },
+      ],
+      600,
+      1750,
+      "ease-out",
+    );
+    const botAnim = run(
+      botEl,
+      [
+        { opacity: 0, pointerEvents: "none" },
+        { opacity: 1, pointerEvents: "auto" },
+      ],
+      600,
+      1750,
+      "ease-out",
+    );
+
+    introAnimsRef.current = anims;
+
+    const applySeek = (ms: number) => {
+      const clamped = Math.max(0, Math.min(INTRO_DURATION_MS + 400, ms));
+      introFrozenRef.current = true;
+      for (const a of anims) {
+        a.pause();
+        a.currentTime = clamped;
+      }
+      const chromeReady = clamped >= 1850;
+      topEl.style.pointerEvents = chromeReady ? "auto" : "none";
+      botEl.style.pointerEvents = chromeReady ? "auto" : "none";
+      setIntroDone(clamped >= INTRO_DURATION_MS);
+    };
+
+    window.__atriumSeekIntro = applySeek;
+    window.__atriumReplayIntro = () => replayIntro();
+
+    const queryMs = initialQueryMsRef.current;
+    if (queryMs !== null) {
+      applySeek(queryMs);
+      return () => {
+        cancelAll();
+      };
+    }
+
+    setIntroDone(false);
+    botAnim.onfinish = () => {
+      if (!introFrozenRef.current) {
+        setSettledStyles();
+        setIntroDone(true);
+      }
+    };
+
+    return () => {
+      cancelAll();
+    };
+  }, [step, reduce, introRunId]);
+
+  useEffect(() => {
+    return () => {
+      delete window.__atriumSeekIntro;
+      delete window.__atriumReplayIntro;
+    };
+  }, []);
 
   function finish(applyPins: boolean) {
     const scope = (id: string) => (mock ? "demo:" : "") + id;
@@ -223,10 +524,10 @@ export function Onboarding({
     onComplete();
   }
 
-  const actionsRef = useRef({ step, go, finish });
-  actionsRef.current = { step, go, finish };
+  const actionsRef = useRef({ step, go, finish, replayIntro });
+  actionsRef.current = { step, go, finish, replayIntro };
 
-  // Keyboard navigation (ArrowLeft / ArrowRight / Enter with input & button guards).
+  // Keyboard navigation (ArrowLeft / ArrowRight / Enter / R replay with input & button guards).
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -240,13 +541,18 @@ export function Onboarding({
       ) {
         return;
       }
-      const { step: s, go: nav, finish: done } = actionsRef.current;
-      if (e.key === "ArrowRight") {
+      const { step: s, go: nav, finish: done, replayIntro: replay } = actionsRef.current;
+      if ((e.key === "r" || e.key === "R") && s === 0) {
+        e.preventDefault();
+        replay();
+      } else if (e.key === "ArrowRight") {
+        setShowKeyHint(true);
         if (s < 3) {
           e.preventDefault();
           nav(s + 1);
         }
       } else if (e.key === "ArrowLeft") {
+        setShowKeyHint(true);
         if (s > 0) {
           e.preventDefault();
           nav(s - 1);
@@ -471,18 +777,17 @@ export function Onboarding({
       }}
       transition={{ duration: reduce ? 0 : 0.28, ease: CONSOLE_EASE }}
     >
-      {/* Ambient GPU-composited backdrop & static grain */}
-      <div
-        className="onboardingAmbient"
-        aria-hidden="true"
-        style={
-          reduce ? undefined : { transform: AMBIENT_TRANSFORMS[step] }
-        }
-      />
-      <div className="onboardingGrain" aria-hidden="true" />
-
       {/* Zone 1: Fixed Top Bar (respects macOS traffic lights & titlebar drag) */}
-      <header className="onboardingTopBar" data-tauri-drag-region>
+      <header
+        ref={topBarRef}
+        className="onboardingTopBar"
+        data-tauri-drag-region
+        style={
+          step === 0 && !reduce && !introDone
+            ? { opacity: 0, pointerEvents: "none" }
+            : undefined
+        }
+      >
         <div className="langPillWrap">
           <div className="langPill" aria-hidden="true">
             <Globe size={14} />
@@ -503,17 +808,29 @@ export function Onboarding({
           </select>
         </div>
 
-        <button
-          className={
-            step === 3 ? "onboardingSkip hiddenSkip" : "onboardingSkip"
-          }
-          tabIndex={step === 3 ? -1 : 0}
-          aria-hidden={step === 3}
-          disabled={step === 3}
-          onClick={() => finish(false)}
-        >
-          {t("onboard.skip")}
-        </button>
+        <div className="onboardingTopRight">
+          {step === 0 && (
+            <button
+              className="onboardingReplay"
+              aria-label="Replay intro"
+              title="Replay intro (R)"
+              onClick={replayIntro}
+            >
+              <RotateCcw size={13} />
+            </button>
+          )}
+          <button
+            className={
+              step === 3 ? "onboardingSkip hiddenSkip" : "onboardingSkip"
+            }
+            tabIndex={step === 3 ? -1 : 0}
+            aria-hidden={step === 3}
+            disabled={step === 3}
+            onClick={() => finish(false)}
+          >
+            {t("onboard.skip")}
+          </button>
+        </div>
       </header>
 
       {/* Zone 2: Frameless Center Stage */}
@@ -530,33 +847,34 @@ export function Onboarding({
                 animate="center"
                 exit={reduce ? undefined : "exit"}
               >
-                <motion.div
-                  className="onboardingLogoWrap"
-                  initial={reduce ? false : { opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.28, ease: CONSOLE_EASE }}
-                >
-                  <span className="onboardingLogoGlow" aria-hidden="true" />
-                  <div className="onboardingLogo" aria-hidden="true">
-                    <svg viewBox="0 0 512 512" width="58" fill="currentColor">
-                      <path d="M92 383 230 119h52L148 383zm103 0 110-212 115 212h-58l-57-109-56 109z" />
-                    </svg>
+                <div className="welcomeMorphStage">
+                  {/* Standalone crisp white vector "A" split into 3 planes — zero box, zero glow */}
+                  <div className="atriumMarkLayer" aria-hidden="true">
+                    <div ref={leftDoorRef} className="atriumDoor atriumDoorLeft">
+                      <svg viewBox="0 0 512 512" width="160" height="160">
+                        <path d={LEFT_DOOR_PATH} fill="#FFFFFF" />
+                      </svg>
+                    </div>
+                    <div ref={strutRef} className="atriumDoor atriumStrut">
+                      <svg viewBox="0 0 512 512" width="160" height="160">
+                        <path d={STRUT_PATH} fill="#FFFFFF" />
+                      </svg>
+                    </div>
+                    <div ref={rightDoorRef} className="atriumDoor atriumDoorRight">
+                      <svg viewBox="0 0 512 512" width="160" height="160">
+                        <path d={RIGHT_DOOR_PATH} fill="#FFFFFF" />
+                      </svg>
+                    </div>
                   </div>
-                </motion.div>
 
-                <motion.div
-                  className="welcomeCopy"
-                  initial={reduce ? false : { opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.28,
-                    delay: reduce ? 0 : 0.14,
-                    ease: CONSOLE_EASE,
-                  }}
-                >
-                  <h1>Atrium</h1>
-                  <p className="onboardingTagline">{t("onboard.welcomeTag")}</p>
-                </motion.div>
+                  <h1 ref={wordmarkRef} className="welcomeWordmark">
+                    Atrium
+                  </h1>
+                </div>
+
+                <p ref={subtitleRef} className="onboardingTagline">
+                  {t("onboard.welcomeTag")}
+                </p>
               </motion.section>
             )}
 
@@ -880,56 +1198,87 @@ export function Onboarding({
         </div>
       </main>
 
-      {/* Zone 3: Fixed Pinned Bottom Bar (Zero vertical jump across all 4 steps) */}
-      <footer className="onboardingBottomBar">
-        <div className="onboardingBarInner">
-          <div className="onboardingBarLeft">
-            <button
-              className={
-                step === 0 ? "glass onboardingBack hiddenNav" : "glass onboardingBack"
-              }
-              disabled={step === 0}
-              tabIndex={step === 0 ? -1 : 0}
-              aria-hidden={step === 0}
-              onClick={() => go(step - 1)}
-            >
-              <ChevronLeft size={16} />
-              {t("onboard.back")}
-            </button>
-          </div>
+      {/* Zone 3: Unified Centered Console Dock (Zero vertical shift across all 4 steps) */}
+      <footer
+        ref={bottomBarRef}
+        className="onboardingBottomBar"
+        style={
+          step === 0 && !reduce && !introDone
+            ? { opacity: 0, pointerEvents: "none" }
+            : undefined
+        }
+      >
+        <div className="onboardingDockActions">
+          <AnimatePresence initial={false} mode="popLayout">
+            {step > 0 && (
+              <motion.button
+                key="dock-back"
+                layout={!reduce}
+                initial={reduce ? false : { opacity: 0, x: -10, scale: 0.96 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={reduce ? undefined : { opacity: 0, x: -8, scale: 0.96 }}
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="onboardingBack"
+                onClick={() => go(step - 1)}
+              >
+                <ChevronLeft size={16} />
+                <span>{t("onboard.back")}</span>
+              </motion.button>
+            )}
+          </AnimatePresence>
 
-          <div className="stepDots" role="tablist" aria-label="Setup steps">
-            {[0, 1, 2, 3].map((i) => (
+          <motion.button
+            layout={!reduce}
+            whileTap={reduce ? undefined : { scale: 0.965 }}
+            transition={{
+              layout: { type: "spring", stiffness: 420, damping: 34 },
+            }}
+            className="onboardingCta"
+            onClick={() => (step === 3 ? finish(true) : go(step + 1))}
+          >
+            <span>{primaryCtaLabel}</span>
+            {step < 3 && <ChevronRight size={16} />}
+          </motion.button>
+        </div>
+
+        <div className="stepDots" role="tablist" aria-label="Setup steps">
+          {[0, 1, 2, 3].map((i) => {
+            const active = i === step;
+            return (
               <button
                 key={i}
                 role="tab"
-                aria-selected={i === step}
+                aria-selected={active}
                 aria-label={`Step ${i + 1}`}
-                className={i === step ? "dot active" : "dot"}
+                className={active ? "dot active" : "dot"}
                 onClick={() => go(i)}
-              />
-            ))}
-          </div>
-
-          <div className="onboardingBarRight">
-            <motion.button
-              initial={step === 0 && !reduce ? { opacity: 0, y: 8 } : false}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.28,
-                delay: step === 0 && !reduce ? 0.28 : 0,
-                ease: CONSOLE_EASE,
-              }}
-              className="primary onboardingCta"
-              onClick={() => (step === 3 ? finish(true) : go(step + 1))}
-            >
-              <span>{primaryCtaLabel}</span>
-              {step < 3 && <ChevronRight size={17} />}
-            </motion.button>
-          </div>
+              >
+                {active && (
+                  <motion.span
+                    className="dotActivePill"
+                    layoutId={reduce ? undefined : "onboarding-active-dot"}
+                    transition={{
+                      type: "spring",
+                      stiffness: 440,
+                      damping: 32,
+                      mass: 0.7,
+                    }}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="onboardingControlHint" aria-hidden="true">
+        <div
+          className={
+            livePadConnected || showKeyHint
+              ? "onboardingControlHint visible"
+              : "onboardingControlHint"
+          }
+          aria-hidden="true"
+        >
           {livePadConnected ? (
             <>
               <span>D-Pad Navigate</span>

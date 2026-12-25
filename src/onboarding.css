@@ -1,4 +1,4 @@
-/* Frameless Console-Grade First-Run Onboarding (PS5 × Apple TV) */
+/* Pure-Black Kinetic Vector Onboarding */
 
 html.onboarding-active,
 body.onboarding-active,
@@ -14,78 +14,94 @@ body.onboarding-active,
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: #07080b;
+  background: #000000;
   overflow: hidden;
   user-select: none;
   transform-origin: center center;
 }
 
-.onboardingAmbient {
-  position: absolute;
-  inset: -24%;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 32% 24%, rgba(99, 128, 194, 0.09), transparent 50%),
-    radial-gradient(ellipse at 68% 72%, rgba(79, 98, 168, 0.08), transparent 48%),
-    radial-gradient(circle at 50% 50%, rgba(120, 145, 200, 0.05), transparent 62%);
-  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-.onboardingGrain {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.026;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
-
-/* Zone 1: Fixed Top Bar (respects macOS traffic lights / drag region) */
+/* Zone 1: Ultra-Minimal Top Bar */
 .onboardingTopBar {
   position: relative;
   z-index: 3;
-  flex: 0 0 72px;
-  height: 72px;
-  padding: 16px 32px 0 88px;
+  flex: 0 0 84px;
+  height: 84px;
+  padding: 20px 34px 0 88px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.onboardingTopRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.onboardingReplay {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: rgba(214, 222, 234, 0.36);
+  background: transparent;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.onboardingReplay:hover:enabled {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .langPillWrap {
   position: relative;
   display: inline-flex;
   align-items: center;
+  border-radius: 999px;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease;
 }
 
 .langPill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 13px;
-  border-radius: 30px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
   font-size: 12.5px;
   font-weight: 500;
-  color: #cfd5df;
-  background: rgba(255, 255, 255, 0.055);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(20px);
+  letter-spacing: -0.005em;
+  color: rgba(214, 222, 234, 0.5);
+  background: transparent;
   pointer-events: none;
-  transition: background 0.18s ease, color 0.18s ease;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .langPillWrap:hover .langPill,
 .langPillWrap:focus-within .langPill {
-  background: rgba(255, 255, 255, 0.11);
   color: #f5f7fa;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
 }
 
-.langPillWrap:focus-within .langPill {
+.langPillWrap:focus-within {
+  transform: scale(1.035);
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
-    0 0 0 2px rgba(255, 255, 255, 0.18);
+    0 0 0 2px rgba(255, 255, 255, 0.88),
+    0 0 24px rgba(175, 206, 255, 0.28);
 }
 
 .langPillSelect {
@@ -100,15 +116,25 @@ body.onboarding-active,
 }
 
 .onboardingSkip {
-  height: 34px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
   font-size: 13px;
-  color: var(--muted);
-  transition: opacity 0.22s ease, color 0.18s ease, background 0.18s ease;
+  font-weight: 520;
+  letter-spacing: -0.005em;
+  color: rgba(214, 222, 234, 0.56);
+  background: transparent;
+  transition:
+    opacity 0.22s ease,
+    color 0.2s ease,
+    background 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease;
 }
 
 .onboardingSkip:hover:enabled {
-  color: #f5f7fa;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .onboardingSkip.hiddenSkip {
@@ -116,7 +142,7 @@ body.onboarding-active,
   pointer-events: none;
 }
 
-/* Zone 2: Frameless Centered Stage */
+/* Zone 2: Frameless Center Stage */
 .onboardingCenter {
   position: relative;
   z-index: 2;
@@ -126,7 +152,7 @@ body.onboarding-active,
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: 12px 40px 20px;
+  padding: 0 40px;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -137,7 +163,7 @@ body.onboarding-active,
 
 .onboardingColumn {
   width: 100%;
-  max-width: 740px;
+  max-width: 720px;
   margin: auto 0;
 }
 
@@ -153,75 +179,83 @@ body.onboarding-active,
 }
 
 .stepHeading h2 {
-  font-size: clamp(26px, 3vw, 34px);
-  font-weight: 630;
-  letter-spacing: -0.03em;
-  color: #f5f7fa;
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  color: #ffffff;
 }
 
 .onboardingSub {
   margin-top: 8px;
-  font-size: 14.5px;
-  color: var(--muted);
+  font-size: 15px;
+  font-weight: 420;
+  letter-spacing: -0.01em;
+  color: #9ba5b5;
 }
 
-/* Step 1 — Welcome Boot Ceremony */
+/* Step 1 — Pure-Black Kinetic Double-Door Morph */
 .welcomeStep {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 16px 0;
+  padding: 0;
 }
 
-.onboardingLogoWrap {
+.welcomeMorphStage {
   position: relative;
   display: grid;
   place-items: center;
-  margin-bottom: 24px;
+  width: 100%;
+  min-height: 160px;
 }
 
-.onboardingLogoGlow {
+.atriumMarkLayer {
   position: absolute;
-  width: 240px;
-  height: 240px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(160, 185, 240, 0.2) 0%,
-    rgba(95, 125, 195, 0.08) 42%,
-    transparent 72%
-  );
+  left: 50%;
+  top: 50%;
+  width: 160px;
+  height: 160px;
+  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
-.onboardingLogo {
-  position: relative;
-  width: 100px;
-  height: 100px;
-  border-radius: 28px;
+.atriumDoor {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  color: #f5f7fa;
-  background: rgba(255, 255, 255, 0.045);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
-    0 20px 60px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(24px);
+  will-change: transform, opacity;
+  transform-origin: center center;
 }
 
-.welcomeCopy h1 {
-  font-size: clamp(44px, 6vw, 62px);
+.atriumDoor svg {
+  display: block;
+  overflow: visible;
+}
+
+.atriumStrut {
+  transform-origin: 50% 54%;
+}
+
+.welcomeWordmark {
+  position: relative;
+  margin: 0;
+  padding: 0 0.14em;
+  font-size: clamp(58px, 5.4vw, 76px);
   font-weight: 660;
-  letter-spacing: -0.04em;
-  line-height: 1.02;
-  color: #f5f7fa;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  color: #ffffff;
+  will-change: clip-path, letter-spacing, transform, opacity;
 }
 
 .onboardingTagline {
-  margin-top: 12px;
-  font-size: clamp(16px, 1.8vw, 19px);
-  color: #9aa3b2;
-  letter-spacing: -0.01em;
+  margin-top: 2px;
+  font-size: clamp(16px, 1.55vw, 18.5px);
+  font-weight: 420;
+  letter-spacing: -0.012em;
+  color: rgba(255, 255, 255, 0.56);
+  will-change: transform, opacity;
 }
 
 /* Step 2 — Staggered Live Environment Scan */
@@ -239,9 +273,12 @@ body.onboarding-active,
   padding: 13px 18px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.032);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   font-size: 13.5px;
   color: #e6ebf2;
-  transition: background 0.2s ease, opacity 0.25s ease;
+  transition:
+    background 0.2s ease,
+    opacity 0.25s ease;
 }
 
 .envRow.ready {
@@ -249,7 +286,7 @@ body.onboarding-active,
 }
 
 .envRow.optionalMuted {
-  opacity: 0.52;
+  opacity: 0.48;
 }
 
 .envIcon {
@@ -260,7 +297,9 @@ body.onboarding-active,
   place-items: center;
   color: var(--muted);
   background: rgba(255, 255, 255, 0.06);
-  transition: color 0.2s ease, background 0.2s ease;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease;
 }
 
 .envRow.ready .envIcon {
@@ -328,11 +367,11 @@ body.onboarding-active,
 }
 
 .setupGroup h3 {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #8e98a8;
+  letter-spacing: 0.09em;
+  color: #828c9c;
   margin-bottom: 10px;
 }
 
@@ -353,13 +392,15 @@ body.onboarding-active,
   justify-content: center;
   gap: 10px;
   color: #b7c0ce;
-  background: rgba(255, 255, 255, 0.035);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.032);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
   transition:
     background 0.22s ease,
     box-shadow 0.22s ease,
     color 0.22s ease,
-    transform 0.18s ease;
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .streamTile:hover:enabled {
@@ -368,8 +409,7 @@ body.onboarding-active,
 }
 
 .streamTile.active {
-  color: #f5f7fa;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+  color: #ffffff;
 }
 
 .streamTile.active.accent-youtube {
@@ -429,7 +469,9 @@ body.onboarding-active,
   transform: scale(0.75);
   background: #f5f7fa;
   color: #08090c;
-  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    opacity 0.18s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .streamTile.active .streamTileCheck {
@@ -463,13 +505,18 @@ body.onboarding-active,
   padding: 15px 18px;
   border-radius: 14px;
   text-align: left;
-  background: rgba(255, 255, 255, 0.035);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+  background: rgba(255, 255, 255, 0.032);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  transition:
+    background 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .folderActionCard:hover:enabled {
-  background: rgba(255, 255, 255, 0.075);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .folderActionCard.linked {
@@ -615,10 +662,14 @@ body.onboarding-active,
   gap: 7px;
   padding: 20px 22px;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.036);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.085);
-  backdrop-filter: blur(20px);
-  transition: box-shadow 0.25s ease, background 0.25s ease;
+  background: rgba(255, 255, 255, 0.032);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(24px);
+  transition:
+    box-shadow 0.25s ease,
+    background 0.25s ease;
 }
 
 .shortcutTile.controllerLive {
@@ -684,105 +735,151 @@ body.onboarding-active,
   flex: none;
 }
 
-/* Zone 3: Fixed Pinned Bottom Bar (Zero Jump Across All Steps) */
+/* Zone 3: Unified Centered Console Dock */
 .onboardingBottomBar {
   position: relative;
   z-index: 3;
-  flex: 0 0 92px;
-  height: 92px;
-  padding: 0 40px 18px;
+  flex: 0 0 140px;
+  height: 140px;
+  padding: 0 40px 30px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.onboardingBarInner {
-  width: 100%;
-  max-width: 740px;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 16px;
-}
-
-.onboardingBarLeft {
-  display: flex;
   justify-content: flex-start;
+  gap: 18px;
 }
 
-.onboardingBarRight {
+.onboardingDockActions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 48px;
 }
 
 .onboardingBack {
-  height: 44px;
-  padding: 0 18px;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 999px;
   font-size: 14px;
+  font-weight: 550;
+  color: #d6dde8;
   gap: 6px;
-  transition: opacity 0.2s ease, background 0.2s ease;
-}
-
-.onboardingBack.hiddenNav {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.onboardingCta {
-  min-width: 158px;
-  height: 44px;
-  padding: 0 22px;
-  font-size: 14.5px;
-  box-shadow: 0 6px 26px rgba(245, 247, 250, 0.14);
+  background: rgba(255, 255, 255, 0.065);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(24px);
   transition:
     background 0.2s ease,
-    transform 0.18s ease,
+    color 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.22s ease;
 }
 
+.onboardingBack:hover:enabled {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.onboardingCta {
+  min-width: 174px;
+  height: 48px;
+  padding: 0 26px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 640;
+  letter-spacing: -0.015em;
+  color: #000000;
+  background: #ffffff;
+  box-shadow: none;
+  transition:
+    background 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .onboardingCta:hover:enabled {
-  box-shadow: 0 8px 34px rgba(245, 247, 250, 0.24);
+  background: #f0f2f5;
+  transform: scale(1.025);
+  box-shadow: none;
 }
 
-.onboardingCta:focus-visible {
-  box-shadow: 0 0 0 3px rgba(245, 247, 250, 0.28);
+.onboardingCta:active:enabled,
+.onboardingBack:active:enabled {
+  transform: scale(0.965);
 }
 
+/* Crisp Focus Ring */
+.onboardingOverlay button:focus-visible {
+  outline: none;
+  transform: scale(1.03);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92);
+}
+
+.onboardingOverlay .onboardingCta:focus-visible {
+  box-shadow:
+    0 0 0 3px #000000,
+    0 0 0 5px #ffffff;
+}
+
+/* Smooth Spring Pagination */
 .stepDots {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  height: 12px;
 }
 
 .stepDots .dot {
-  width: 7px;
-  height: 7px;
+  position: relative;
+  width: 6px;
+  height: 6px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: 999px;
   background: rgba(255, 255, 255, 0.2);
   transition:
-    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    background 0.2s ease;
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.stepDots .dot:hover:enabled {
+  background: rgba(255, 255, 255, 0.42);
 }
 
 .stepDots .dot.active {
   width: 24px;
-  border-radius: 6px;
-  background: #f5f7fa;
+  background: transparent;
 }
 
+.dotActivePill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+/* Control hint stays hidden until keyboard or gamepad is used */
 .onboardingControlHint {
+  height: 16px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   font:
     500 11px ui-monospace,
     monospace;
-  color: rgba(154, 163, 178, 0.62);
+  color: rgba(168, 178, 194, 0.44);
   letter-spacing: 0.02em;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.onboardingControlHint.visible {
+  opacity: 1;
 }
 
 .hintSep {
@@ -866,9 +963,10 @@ body.onboarding-active,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .onboardingAmbient,
   .envSpin,
   .onboardingCta,
+  .onboardingBack,
+  .onboardingReplay,
   .stepDots .dot {
     transition: none !important;
     animation: none !important;

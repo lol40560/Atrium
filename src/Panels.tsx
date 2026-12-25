@@ -8,7 +8,7 @@ import { MovieSettings } from "./Movies";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
-import { X, Search, ArrowUpRight, FolderOpen, Plus, Copy, Check, RotateCcw, Play, Trash2 } from "lucide-react";
+import { X, Search, ArrowUpRight, FolderOpen, Plus, Copy, Check, RotateCcw, Play, Trash2, Pin, Image as ImageIcon } from "lucide-react";
 import { useHardwareProfile } from "./Compat";
 import { type HubItem, type Env, type CompatibilityReport, type ResolutionOverride, sync, label } from "./library";
 import { forced, message, set, usePrefs } from "./runtime";
@@ -706,22 +706,39 @@ export function BottleSettingsDrawer({
   }
   return (
     <>
-      <p>
-        {mock ? "Preview · " : ""}
-        {cx
-          ? name +
-            " · " +
-            (status.data
-              ? "Running"
-              : mock
-                ? "Stopped"
-                : status.isError
-                  ? "Status unavailable"
-                  : status.isPending
-                    ? "Checking…"
-                    : "Stopped")
-          : game.nativeMeta?.installDir || game.nativeMeta?.appPath}
-      </p>
+      <div
+        className="drawerHeroBanner"
+        style={
+          game.artwork.accentColor
+            ? ({ "--drawer-accent": game.artwork.accentColor } as React.CSSProperties)
+            : undefined
+        }
+      >
+        {game.artwork.heroUrl || game.artwork.posterUrl ? (
+          <img
+            src={game.artwork.heroUrl || game.artwork.posterUrl}
+            alt=""
+            aria-hidden="true"
+          />
+        ) : null}
+        <div className="drawerHeroMeta">
+          <strong>{cx ? name : game.nativeMeta ? "macOS Native" : game.title}</strong>
+          <span>
+            {mock ? "Preview · " : ""}
+            {cx
+              ? status.data
+                ? "Running"
+                : mock
+                  ? "Stopped"
+                  : status.isError
+                    ? "Unknown"
+                    : status.isPending
+                      ? "Checking…"
+                      : "Stopped"
+              : "Ready"}
+          </span>
+        </div>
+      </div>
       <div className="drawerTabs" role="tablist" aria-label="Game details sections">
         {availableTabs.map((tabId) => {
           const tabLabel =
@@ -817,38 +834,44 @@ export function BottleSettingsDrawer({
                   {t("hero.play")}
                 </button>
               )}
-              <button
-                className="wide"
-                onClick={() =>
-                  set({ pins: { ...p.pins, [scope]: !game.pinned } })
-                }
-              >
-                {game.pinned ? t("drawer.unpinHome") : t("drawer.pinHome")}
-              </button>
-              {onCustomizeArt && (
-                <button className="wide" onClick={onCustomizeArt}>
-                  Customize Artwork…
-                </button>
-              )}
-              {variantSelector}
-              {cx && (
+              <div className="quickActionGrid">
                 <button
-                  className="wide"
-                  disabled={mock}
-                  onClick={() => run(() => invoke("open_crossover", { custom }))}
+                  className="quickActionTile"
+                  onClick={() =>
+                    set({ pins: { ...p.pins, [scope]: !game.pinned } })
+                  }
                 >
-                  {t("drawer.openCrossOver")}
-                  <ArrowUpRight />
+                  <Pin size={16} fill={game.pinned ? "currentColor" : "none"} />
+                  <span>{game.pinned ? t("hero.unpin") : t("hero.pin")}</span>
                 </button>
-              )}
-              <button
-                className="wide"
-                disabled={mock}
-                onClick={() => run(() => invoke("reveal", { id: game.id }))}
-              >
-                {t("drawer.revealFinder")}
-                <FolderOpen />
-              </button>
+                {onCustomizeArt && (
+                  <button className="quickActionTile" onClick={onCustomizeArt}>
+                    <ImageIcon size={16} />
+                    <span>Artwork</span>
+                  </button>
+                )}
+                <button
+                  className="quickActionTile"
+                  disabled={mock}
+                  onClick={() => run(() => invoke("reveal", { id: game.id }))}
+                >
+                  <FolderOpen size={16} />
+                  <span>Finder</span>
+                </button>
+                {cx && (
+                  <button
+                    className="quickActionTile"
+                    disabled={mock}
+                    onClick={() =>
+                      run(() => invoke("open_crossover", { custom }))
+                    }
+                  >
+                    <ArrowUpRight size={16} />
+                    <span>CrossOver</span>
+                  </button>
+                )}
+              </div>
+              {variantSelector}
               {(cx || game.nativeMeta) && !game.appMissing && (
                 <AnimatePresence mode="wait" initial={false}>
                   {uninstallConfirm ? (
@@ -975,84 +998,85 @@ export function BottleSettingsDrawer({
             <fieldset disabled={busy}>
               <h3>{t("drawer.displayRes")}</h3>
               {displayQuery.data && (
-                <p>
-                  Detected display: <code>{displayQuery.data.label}</code> ·
-                  Recommended:{" "}
+                <p style={{ marginBottom: 8 }}>
+                  Display: <code>{displayQuery.data.label}</code> · Rec:{" "}
                   <code>
                     {displayQuery.data.recommendedWidth}×
                     {displayQuery.data.recommendedHeight}
                   </code>
                 </p>
               )}
-              <label className="row">
-                {t("drawer.resolution")}
-                <select
-                  value={resPreset}
-                  onChange={(e) => setResPreset(e.target.value)}
-                >
-                  {displayQuery.data && (
-                    <option
-                      value={`${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`}
-                    >
-                      Recommended ({displayQuery.data.recommendedWidth}×
-                      {displayQuery.data.recommendedHeight})
-                    </option>
-                  )}
-                  {RES_PRESETS.filter(
-                    (r) =>
-                      !displayQuery.data ||
-                      r.value !==
-                        `${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`,
-                  ).map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {resPreset === "custom" && (
-                <div className="resCustomRow">
-                  <input
-                    type="number"
-                    aria-label="Width"
-                    min={640}
-                    max={7680}
-                    value={customW}
-                    onChange={(e) => setCustomW(e.target.value)}
-                    placeholder="1920"
-                  />
-                  <span>×</span>
-                  <input
-                    type="number"
-                    aria-label="Height"
-                    min={480}
-                    max={4320}
-                    value={customH}
-                    onChange={(e) => setCustomH(e.target.value)}
-                    placeholder="1080"
-                  />
-                </div>
-              )}
-              <label className="row">
-                {t("drawer.displayMode")}
-                <select
-                  value={windowMode}
-                  onChange={(e) =>
-                    setWindowMode(
-                      e.target.value as
-                        | "default"
-                        | "fullscreen"
-                        | "borderless"
-                        | "windowed",
-                    )
-                  }
-                >
-                  <option value="default">Game Default</option>
-                  <option value="fullscreen">Fullscreen</option>
-                  <option value="borderless">Borderless Window</option>
-                  <option value="windowed">Windowed</option>
-                </select>
-              </label>
+              <div className="insetGroup">
+                <label className="row">
+                  {t("drawer.resolution")}
+                  <select
+                    value={resPreset}
+                    onChange={(e) => setResPreset(e.target.value)}
+                  >
+                    {displayQuery.data && (
+                      <option
+                        value={`${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`}
+                      >
+                        Recommended ({displayQuery.data.recommendedWidth}×
+                        {displayQuery.data.recommendedHeight})
+                      </option>
+                    )}
+                    {RES_PRESETS.filter(
+                      (r) =>
+                        !displayQuery.data ||
+                        r.value !==
+                          `${displayQuery.data.recommendedWidth}x${displayQuery.data.recommendedHeight}`,
+                    ).map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {resPreset === "custom" && (
+                  <div className="resCustomRow" style={{ paddingBottom: 10 }}>
+                    <input
+                      type="number"
+                      aria-label="Width"
+                      min={640}
+                      max={7680}
+                      value={customW}
+                      onChange={(e) => setCustomW(e.target.value)}
+                      placeholder="1920"
+                    />
+                    <span>×</span>
+                    <input
+                      type="number"
+                      aria-label="Height"
+                      min={480}
+                      max={4320}
+                      value={customH}
+                      onChange={(e) => setCustomH(e.target.value)}
+                      placeholder="1080"
+                    />
+                  </div>
+                )}
+                <label className="row">
+                  {t("drawer.displayMode")}
+                  <select
+                    value={windowMode}
+                    onChange={(e) =>
+                      setWindowMode(
+                        e.target.value as
+                          | "default"
+                          | "fullscreen"
+                          | "borderless"
+                          | "windowed",
+                      )
+                    }
+                  >
+                    <option value="default">Game Default</option>
+                    <option value="fullscreen">Fullscreen</option>
+                    <option value="borderless">Borderless Window</option>
+                    <option value="windowed">Windowed</option>
+                  </select>
+                </label>
+              </div>
               <label>
                 Extra launch arguments
                 <input
@@ -1062,70 +1086,67 @@ export function BottleSettingsDrawer({
                 />
               </label>
               <p>
-                Applies engine launch flags and updates Unreal Engine{" "}
-                <code>GameUserSettings.ini</code> automatically (fixes Hogwarts
-                Legacy &amp; UE4/UE5 resolution locks).
+                Patches Unreal <code>GameUserSettings.ini</code> automatically
+                (fixes Hogwarts Legacy &amp; UE4/UE5 resolution locks).
               </p>
               <h3>{t("drawer.bottleSettings")}</h3>
-              <label className="row">
-                {t("drawer.retinaMode")}
-                <input
-                  type="checkbox"
-                  checked={retinaOn}
-                  onChange={(e) => setRetinaDraft(e.target.checked)}
-                />
-              </label>
-              <p>
-                Unlocks native 1080p/1440p+ on MacBook Retina screens instead of
-                capping at scaled logical points.
-              </p>
-              <label className="row">
-                {t("drawer.graphicsBackend")}
-                <select
-                  value={s.CX_GRAPHICS_BACKEND || "auto"}
-                  onChange={(e) =>
-                    update({ ...s, CX_GRAPHICS_BACKEND: e.target.value })
-                  }
-                >
-                  {["auto", "d3dmetal", "dxmt", "dxvk", "wined3d"].map((v) => (
-                    <option key={v} value={v}>
-                      {v.toUpperCase()}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="row">
-                {t("drawer.syncMode")}
-                <select
-                  value={sync(s)}
-                  onChange={(e) =>
-                    update({
-                      ...s,
-                      WINEMSYNC: e.target.value === "msync" ? "1" : "0",
-                      WINEESYNC: e.target.value === "esync" ? "1" : "0",
-                    })
-                  }
-                >
-                  <option value="msync">MSync</option>
-                  <option value="esync">ESync</option>
-                  <option value="none">None</option>
-                </select>
-              </label>
-              {Object.entries({
-                MTL_HUD_ENABLED: "Metal HUD",
-                ROSETTA_ADVERTISE_AVX: "Rosetta AVX",
-              }).map(([key, title]) => (
-                <label className="row" key={key}>
-                  {title}
+              <div className="insetGroup">
+                <label className="row">
+                  {t("drawer.retinaMode")}
                   <input
                     type="checkbox"
-                    checked={s[key] === "1"}
-                    onChange={(e) =>
-                      update({ ...s, [key]: e.target.checked ? "1" : "0" })
-                    }
+                    checked={retinaOn}
+                    onChange={(e) => setRetinaDraft(e.target.checked)}
                   />
                 </label>
-              ))}
+                <label className="row">
+                  {t("drawer.graphicsBackend")}
+                  <select
+                    value={s.CX_GRAPHICS_BACKEND || "auto"}
+                    onChange={(e) =>
+                      update({ ...s, CX_GRAPHICS_BACKEND: e.target.value })
+                    }
+                  >
+                    {["auto", "d3dmetal", "dxmt", "dxvk", "wined3d"].map((v) => (
+                      <option key={v} value={v}>
+                        {v.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="row">
+                  {t("drawer.syncMode")}
+                  <select
+                    value={sync(s)}
+                    onChange={(e) =>
+                      update({
+                        ...s,
+                        WINEMSYNC: e.target.value === "msync" ? "1" : "0",
+                        WINEESYNC: e.target.value === "esync" ? "1" : "0",
+                      })
+                    }
+                  >
+                    <option value="msync">MSync</option>
+                    <option value="esync">ESync</option>
+                    <option value="none">None</option>
+                  </select>
+                </label>
+                {Object.entries({
+                  MTL_HUD_ENABLED: "Metal HUD",
+                  ROSETTA_ADVERTISE_AVX: "Rosetta AVX",
+                }).map(([key, title]) => (
+                  <label className="row" key={key}>
+                    {title}
+                    <input
+                      type="checkbox"
+                      checked={s[key] === "1"}
+                      onChange={(e) =>
+                        update({ ...s, [key]: e.target.checked ? "1" : "0" })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
               <Collapsible title="Advanced">
                 <label className="row">
                   MetalFX
