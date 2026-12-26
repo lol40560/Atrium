@@ -12,86 +12,34 @@
 }
 .ambient.youtube {
   background: radial-gradient(
-    ellipse at 76% 48%,
-    #94241e 0%,
-    #471717 32%,
-    #1a0f12 58%,
-    #0a0a0f 92%
+    ellipse 62% 58% at 74% 46%,
+    rgba(138, 34, 28, 0.56) 0%,
+    rgba(56, 16, 18, 0.52) 42%,
+    rgba(14, 10, 12, 0.92) 74%,
+    #08090c 100%
   );
-}
-.ambient.youtube:before,
-.ambient.youtube:after {
-  content: "";
-  position: absolute;
-  inset: -65% -20%;
-  transform: rotate(-26deg);
-  background: linear-gradient(
-    0deg,
-    transparent 37%,
-    #ff60240d 42%,
-    #ff684a42 44%,
-    #10000780 44.1%,
-    transparent 53%,
-    #ff775820 60%,
-    #22000470 60.2%,
-    transparent 70%
-  );
-}
-.ambient.youtube:after {
-  transform: rotate(-26deg) translateY(-9%);
-  opacity: 0.46;
 }
 .playSculpture {
   position: absolute;
   top: 46%;
   left: 74%;
-  width: min(29vw, 48vh);
-  transform: translate(-50%, -50%) perspective(900px) rotateY(-24deg)
-    rotateZ(12deg);
-  filter: drop-shadow(-16px 35px 16px #2a000990);
+  width: min(26vw, 42vh);
+  transform: translate(-50%, -50%);
+  opacity: 0.12;
+  filter: blur(2px);
+  pointer-events: none;
 }
 .playSculpture img {
   display: block;
   width: 100%;
-  filter: drop-shadow(-2px 2px 0 #ba2927) drop-shadow(-5px 3px 0 #9f1317)
-    drop-shadow(-9px 5px 0 #700911);
-}
-.playSculpture:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(158deg, #ffd1ae8c, transparent 41%, #5b00003d);
-  mask: url(/brands/youtube.svg) center/contain no-repeat;
 }
 .ambient.netflix {
   background: radial-gradient(
-    ellipse at 75% 41%,
-    #490000,
-    #1f070c 47%,
-    #09090e 80%
-  );
-}
-.ambient.netflix:before {
-  content: "";
-  position: absolute;
-  inset: -12%;
-  transform: skewX(-9deg);
-  background: linear-gradient(
-    90deg,
-    transparent 36%,
-    #a010181f 46%,
-    #a7051457 48%,
-    #06080b 48.3%,
-    transparent 53%,
-    #bd0e2533 58%,
-    #f422253b 59%,
-    #170004 59.2%,
-    transparent 73%,
-    #f00a1d3a 79%,
-    #e520194f 79.3%,
-    #080910 79.7%,
-    #ba0b1933 85%,
-    transparent 87%
+    ellipse 62% 56% at 74% 42%,
+    rgba(122, 14, 22, 0.58) 0%,
+    rgba(40, 10, 16, 0.5) 45%,
+    rgba(10, 9, 14, 0.92) 76%,
+    #08090c 100%
   );
 }
 .monogram {
@@ -146,34 +94,35 @@
   transform: rotate(-20deg);
 }
 .serviceMark.logo {
-  width: min(36vw, 520px);
-  height: clamp(90px, 16vh, 180px);
-  margin-bottom: 3vh;
+  width: min(28vw, 400px);
+  height: clamp(64px, 11vh, 120px);
+  margin-bottom: 1.8vh;
 }
 .serviceMark.disneyplus img {
   filter: brightness(0) invert(1);
 }
 .serviceMark.logo.disneyplus {
-  height: clamp(120px, 21vh, 210px);
+  height: clamp(92px, 15vh, 160px);
   margin-bottom: 0;
 }
 .serviceMark.tile img {
   object-fit: contain;
-  width: 63%;
-  height: 60%;
+  width: 52%;
+  height: 48%;
   margin: auto;
 }
 .serviceMark.tile {
-  background: radial-gradient(ellipse at 50% 0%, #31404d, #141b23);
+  background: radial-gradient(ellipse at 50% -10%, rgba(255, 255, 255, 0.08), #11141c 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 .serviceMark.tile.youtube {
-  background: linear-gradient(130deg, #29292c, #111114);
+  background: radial-gradient(ellipse at 50% -10%, rgba(168, 42, 34, 0.2), #121216 74%);
 }
 .serviceMark.tile.netflix {
-  background: linear-gradient(130deg, #280f15, #100e12);
+  background: radial-gradient(ellipse at 50% -10%, rgba(152, 22, 32, 0.22), #100e13 74%);
 }
 .serviceMark.tile.disneyplus {
-  background: radial-gradient(ellipse at 60% -10%, #115e79, #092644 77%);
+  background: radial-gradient(ellipse at 50% -10%, rgba(24, 118, 154, 0.26), #0b1628 74%);
 }
 .serviceMark.tile.custom strong {
   font-size: clamp(16px, 2vw, 28px);

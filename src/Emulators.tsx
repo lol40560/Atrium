@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { FolderOpen, FolderPlus, Pin, Play, Plus, Trash2, X } from "lucide-react";
 import { Collapsible, EASE, SmoothCollapse, SPRING_PILL } from "./Motion";
 import { CompatSection } from "./Compat";
+import { GroupMembershipControl } from "./Groups";
 import {
   formatBytes,
   PLATFORM_BADGE,
@@ -626,6 +627,9 @@ export function EmulatorDetailDrawer({
             transition={{ duration: 0.16, ease: EASE }}
           >
       {game.subtitle && <p>{game.subtitle}</p>}
+      <div style={{ marginTop: 10, marginBottom: 12 }}>
+        <GroupMembershipControl itemId={game.id} scope="games" />
+      </div>
       {onPlay && (
         <button
           className="wide primary"

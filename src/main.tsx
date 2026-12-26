@@ -9,7 +9,11 @@ import {
 } from "./ControlCenter";
 import {
   connectTip,
+  folderArtKey,
   formatBytes,
+  formatEpisodeCode,
+  groupArtKey,
+  movieFolderTargets,
   PLATFORM_BADGE,
   PLATFORM_LABEL,
   progress,
@@ -21,6 +25,14 @@ import {
   type EmulatorPlatform,
   type SteamAppState,
 } from "./library";
+import {
+  FolderTile,
+  InlineGroupCreator,
+  StatusDropdown,
+  deleteGroup,
+  renameGroup,
+} from "./Groups";
+import { DetailStage } from "./DetailStage";
 import {
   emulatorDisplayName,
   EmulatorDetailDrawer,
@@ -61,9 +73,14 @@ import {
   Plus,
   WifiOff,
   Download,
+  Folder,
+  Pencil,
+  Trash2,
+  Image as ImageIcon,
+  Radio,
 } from "lucide-react";
 import { type HubItem, type Library, samples, sync, label } from "./library";
-import { forced, usePrefs, set, tick, message, useArt } from "./runtime";
+import { forced, usePrefs, set, tick, message, useArt, resolveCustomArtPath } from "./runtime";
 import { useT } from "./i18n";
 import { Modal, Settings, BottleSettingsDrawer, Palette, type DetailTab } from "./Panels";
 import { OverlayApp } from "./Overlay";
@@ -78,6 +95,7 @@ import {
 } from "./Streaming";
 import {
   useMovies,
+  browseMovieFolder,
   MovieSettings,
   MovieTools,
   MovieInfo,
@@ -86,6 +104,7 @@ import {
   useProbe,
   chosen,
 } from "./Movies";
+import { ShareModal, type ShareStatus } from "./ShareModal";
 import { EASE, SPRING_OVERLAY, SPRING_PILL } from "./Motion";
 import "./style.css";
 import "./movies.css";
@@ -95,6 +114,7 @@ import "./living.css";
 import "./emulators.css";
 import "./compat.css";
 import "./onboarding.css";
+import "./share.css";
 const glide = {
   type: "spring",
   stiffness: 420,
@@ -152,14 +172,13 @@ function Art({
     io.observe(ref.current!);
     return () => io.disconnect();
   }, [visible]);
-  const custom = usePrefs(
-    (p) => p.customArt[(p.mock || forced ? "demo:" : "") + game.id],
+  const slot = kind === "tile" ? "poster" : kind;
+  const path = usePrefs((p) =>
+    resolveCustomArtPath(p, game, slot, p.mock || forced ? "demo:" : ""),
   );
   const fitPref = usePrefs(
     (p) => p.artFit[(p.mock || forced ? "demo:" : "") + game.id] || "auto",
   );
-  const slot = kind === "tile" ? "poster" : kind;
-  const path = custom?.[slot];
   const native = useNativeArt(
     game.id,
     visible && !!game.nativeMeta && !game.nativeMeta.steamAppId,
@@ -187,7 +206,7 @@ function Art({
   const useContain =
     kind === "poster" &&
     ready &&
-    (fitPref === "fit" || (fitPref === "auto" && ratio !== null && ratio > 0.92));
+    (fitPref === "fit" || (fitPref === "auto" && ratio !== null && ratio > 0.78));
   const icon = native?.icon && convertFileSrc(native.icon);
   const fallback = !ready && icon && iconError !== icon && kind !== "logo";
   const romFallback = !ready && game.kind === "emulator_rom" && kind !== "logo";
@@ -273,6 +292,7 @@ type Panel =
   | "Movie settings"
   | "Settings"
   | "Quick Launch"
+  | "Watch Together"
   | "detail"
   | "Add service"
   | null;
@@ -327,6 +347,20 @@ function App({ reduce }: { reduce: boolean }) {
   const [compatFilter, setCompatFilter] = useState<
     "all" | "verified" | "playable" | "needs_setup"
   >("all");
+  const [movieFolderPath, setMovieFolderPath] = useState<string[]>([]);
+  const [activeMovieGroupId, setActiveMovieGroupId] = useState("");
+  const [activeGameGroupId, setActiveGameGroupId] = useState("");
+  const [creatingMovieGroup, setCreatingMovieGroup] = useState(false);
+  const [creatingGameGroup, setCreatingGameGroup] = useState(false);
+  const [renamingGroupId, setRenamingGroupId] = useState("");
+  const [renameDraft, setRenameDraft] = useState("");
+  const [customizeTarget, setCustomizeTarget] = useState<{
+    key: string;
+    label: string;
+    count: number;
+  } | null>(null);
+  const [detailItemId, setDetailItemId] = useState("");
+  const detailReturnScroll = useRef(0);
   const gallery = tab === "Media" && filmsOnly;
   const hoverTarget = useRef<HTMLElement | null>(null);
   const rail = useRef<HTMLDivElement>(null),
@@ -374,6 +408,8 @@ function App({ reduce }: { reduce: boolean }) {
     hint: string;
   } | null>(null);
   const [youtubeTvOpen, setYoutubeTvOpen] = useState(false);
+  const [shareStatus, setShareStatus] = useState<ShareStatus | null>(null);
+  const [shareTargetMovie, setShareTargetMovie] = useState<Extract<HubItem, { kind: "local_movie" }> | undefined>(undefined);
   const [onboardingOpen, setOnboardingOpen] = useState(
     () => !p.onboardingCompleted && !forced,
   );
@@ -417,6 +453,9 @@ function App({ reduce }: { reduce: boolean }) {
     }
     void invoke<boolean>("youtube_tv_open")
       .then((openState) => setYoutubeTvOpen(!!openState))
+      .catch(() => {});
+    void invoke<ShareStatus | null>("share_status")
+      .then((st) => setShareStatus(st || null))
       .catch(() => {});
     void invoke<ActiveSessionInfo[]>("active_sessions")
       .then((list) => setActiveSessions(list || []))
@@ -482,6 +521,9 @@ function App({ reduce }: { reduce: boolean }) {
       }),
       listen<boolean>("youtube-tv-state", (e) => {
         setYoutubeTvOpen(!!e.payload);
+      }),
+      listen<ShareStatus | null>("share-status-changed", (e) => {
+        setShareStatus(e.payload || null);
       }),
     ];
     return () => {
@@ -598,10 +640,16 @@ function App({ reduce }: { reduce: boolean }) {
         .map((g) => g.emulatorMeta.platform),
     ),
   );
+  const gameGroups = p.groups.filter((g) => g.scope === "games");
+  const movieGroups = p.groups.filter((g) => g.scope === "movies");
+  const activeGameGroup = gameGroups.find((g) => g.id === activeGameGroupId);
+  const activeMovieGroup = movieGroups.find((g) => g.id === activeMovieGroupId);
   const displayedGames =
     tab !== "Games"
       ? games
       : games.filter((g) => {
+          if (activeGameGroup && !activeGameGroup.itemIds.includes(g.id))
+            return false;
           if (gameFilter === "crossover" && !g.crossoverMeta) return false;
           if (gameFilter === "macos" && !g.nativeMeta) return false;
           if (gameFilter === "retro") {
@@ -632,7 +680,11 @@ function App({ reduce }: { reduce: boolean }) {
           return true;
         });
   const media = all.filter((g) => g.kind === "streaming_web");
-  const movies = all.filter((g) => g.kind === "local_movie");
+  const movies = all.filter(
+    (g): g is Extract<HubItem, { kind: "local_movie" }> =>
+      g.kind === "local_movie",
+  );
+  const folderView = browseMovieFolder(movies, movieFolderPath);
   const recent = all
     .filter((g) =>
       g.movieMeta
@@ -766,11 +818,42 @@ function App({ reduce }: { reduce: boolean }) {
       select(g.id);
     }
   }
+  function openDetailStage(g: HubItem) {
+    detailReturnScroll.current = window.scrollY;
+    focus(g);
+    setDetailItemId(g.id);
+  }
+  function closeDetailStage() {
+    setDetailItemId("");
+    const backY = detailReturnScroll.current;
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: backY, behavior: "instant" });
+    });
+  }
+  useEffect(() => {
+    if (!detailItemId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !panel) {
+        e.preventDefault();
+        closeDetailStage();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detailItemId, panel]);
+
   function switchTab(next: Tab) {
     if (document.activeElement instanceof HTMLElement)
       document.activeElement.blur();
     clearTimeout(timer.current);
     setFilmsOnly(false);
+    setDetailItemId("");
+    setMovieFolderPath([]);
+    setActiveMovieGroupId("");
+    setCreatingMovieGroup(false);
+    setCreatingGameGroup(false);
+    setRenamingGroupId("");
+    setCustomizeTarget(null);
     highlight("");
     view(next);
     select("");
@@ -1394,6 +1477,9 @@ function App({ reduce }: { reduce: boolean }) {
         ? "poster"
         : "rail") + game?.id;
     const resume = progress(g);
+    const epCode = g.movieMeta
+      ? formatEpisodeCode(g.movieMeta.season, g.movieMeta.episode)
+      : undefined;
     const busy = steamBusyState(g);
     const offlineNet = !devices.online && requiresNetwork(g);
     const movieDownloading = !!g.movieMeta?.downloading;
@@ -1426,6 +1512,7 @@ function App({ reduce }: { reduce: boolean }) {
           e.preventDefault();
           highlight(slot);
           focus(g);
+          setCustomizeTarget(null);
           open("Customize Artwork…");
         }}
         data-id={g.id}
@@ -1440,14 +1527,21 @@ function App({ reduce }: { reduce: boolean }) {
           highlight(slot);
           focus(g);
         }}
+        onDoubleClick={() => {
+          void play(g);
+        }}
         onClick={(e) => {
           highlight(slot);
           focus(g);
-          if (tab === "Games" || gallery || g.movieMeta) {
-            openDetail("overview");
+          if (g.kind !== "streaming_web") {
+            if (e.detail > 0) {
+              openDetailStage(g);
+              return;
+            }
+            void play(g);
             return;
           }
-          // Mouse / trackpad clicks select into the Hero stage without launching.
+          // Streaming cards select into the Hero stage on click, launch on Enter.
           if (e.detail > 0) {
             if (window.scrollY > 40) {
               window.scrollTo({
@@ -1462,6 +1556,11 @@ function App({ reduce }: { reduce: boolean }) {
       >
         <span className={dimmed ? "frame disconnected" : "frame"}>
           <Art game={g} kind={poster ? "poster" : "tile"} />
+          {epCode && (
+            <span className="epBadge" aria-label={epCode}>
+              {epCode}
+            </span>
+          )}
           {resume && !movieDownloading && (
             <span
               className="watchProgress"
@@ -1564,10 +1663,21 @@ function App({ reduce }: { reduce: boolean }) {
             )}
           </AnimatePresence>
         </span>
-        {(g.played || g.movieMeta?.year || g.crossoverMeta?.bottleName) && (
+        {(g.played || g.movieMeta?.year || epCode || g.crossoverMeta?.bottleName) && (
           <span className="captionSub">
             {g.movieMeta
-              ? [g.movieMeta.year, g.movieMeta.runtimeMinutes ? `${Math.floor(g.movieMeta.runtimeMinutes / 60)}h ${g.movieMeta.runtimeMinutes % 60}m` : ""].filter(Boolean).join(" · ")
+              ? epCode
+                ? [epCode, g.movieMeta.episodeTitle || g.movieMeta.year]
+                    .filter(Boolean)
+                    .join(" · ")
+                : [
+                    g.movieMeta.year,
+                    g.movieMeta.runtimeMinutes
+                      ? `${Math.floor(g.movieMeta.runtimeMinutes / 60)}h ${g.movieMeta.runtimeMinutes % 60}m`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
               : g.crossoverMeta
                 ? [g.crossoverMeta.bottleName, g.played ? timePlayed(g.played).replace(" played", "") : ""].filter(Boolean).join(" · ")
                 : g.played
@@ -1577,9 +1687,26 @@ function App({ reduce }: { reduce: boolean }) {
         )}
       </motion.button>
     );
+    const canQuickPlay =
+      !g.offlineDrive && !g.appMissing && !movieDownloading && !offlineNet;
+    const quickPlayBtn = canQuickPlay ? (
+      <button
+        type="button"
+        className="cardQuickPlay"
+        aria-label={`Play ${g.title}`}
+        title={`Play ${g.title}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          void play(g);
+        }}
+      >
+        <Play size={15} fill="currentColor" />
+      </button>
+    ) : null;
     return poster ? (
       <div className="posterWrap" key={g.id}>
         {tile}
+        {quickPlayBtn}
         <button
           className="options"
           aria-label={"Settings for " + g.title}
@@ -1592,14 +1719,20 @@ function App({ reduce }: { reduce: boolean }) {
         </button>
       </div>
     ) : (
-      tile
+      <div className="railCardWrap" key={g.id}>
+        {tile}
+        {quickPlayBtn}
+      </div>
     );
   }
   useEffect(() => {
     if (panel) clearTimeout(timer.current);
   }, [panel]);
   const shared = {
-    close: () => open(null),
+    close: () => {
+      setCustomizeTarget(null);
+      open(null);
+    },
     mock,
     refresh: () => void lib.refetch(),
   };
@@ -1663,6 +1796,25 @@ function App({ reduce }: { reduce: boolean }) {
           </nav>
           <div className="status">
             <AnimatePresence initial={false}>
+              {shareStatus?.active && (
+                <motion.button
+                  key="live-share"
+                  className="liveSharePill"
+                  initial={reduce ? false : { opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.92 }}
+                  transition={{ duration: 0.18, ease: EASE }}
+                  onClick={() => {
+                    const m = cinema.items.find((x) => x.id === shareStatus.movieId);
+                    setShareTargetMovie(m);
+                    open("Watch Together");
+                  }}
+                >
+                  <span className="liveShareDot" />
+                  <span>{shareStatus.peers.length}</span>
+                  <Radio size={13} />
+                </motion.button>
+              )}
               {!devices.online && (
                 <motion.span
                   key="net-offline"
@@ -1980,6 +2132,24 @@ function App({ reduce }: { reduce: boolean }) {
                         <AnimatePresence initial={false}>
                           {movie && (
                             <motion.button
+                              key="watch-together"
+                              initial={reduce ? false : { opacity: 0, scale: 0.92 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={{ opacity: 0, scale: 0.92 }}
+                              transition={{ duration: 0.2, ease: EASE }}
+                              className="glass autoFind"
+                              disabled={!!game.offlineDrive || !!movie.movieMeta.downloading}
+                              onClick={() => {
+                                setShareTargetMovie(movie);
+                                open("Watch Together");
+                              }}
+                            >
+                              <Radio size={15} />
+                              {t("share.button")}
+                            </motion.button>
+                          )}
+                          {movie && (
+                            <motion.button
                               key="auto-sub"
                               initial={reduce ? false : { opacity: 0, scale: 0.92 }}
                               animate={{ opacity: 1, scale: 1 }}
@@ -2146,30 +2316,80 @@ function App({ reduce }: { reduce: boolean }) {
                   className={"collection cinema" + (gallery ? " gallery" : "")}
                 >
                   <div className="row">
-                    <h2>
-                      {tab === "Media"
-                        ? gallery
-                          ? "All Movies"
-                          : "Local Movies"
-                        : "Recently Added"}{" "}
-                      <small>
-                        {tab === "Home"
-                          ? Math.min(12, movies.length)
-                          : movies.length}
-                      </small>
-                    </h2>
-                    {!mock && (
-                      <MovieTools
-                        settings={movieSettings}
-                        rescan={() => {
-                          void cinema.scan.refetch();
-                          void client.invalidateQueries({
-                            queryKey: ["movie-meta"],
-                          });
-                        }}
-                        scanning={cinema.scan.isFetching}
-                      />
-                    )}
+                    <div className="movieHeaderLeft">
+                      <h2>
+                        {tab === "Media"
+                          ? gallery
+                            ? t("hero.allMovies")
+                            : t("hero.localMovies")
+                          : t("hero.recentlyAdded")}{" "}
+                        <small>
+                          {tab === "Home"
+                            ? Math.min(12, movies.length)
+                            : movies.length}
+                        </small>
+                      </h2>
+                      {tab === "Media" && (
+                        <div
+                          className="filterPills viewModeSwitch"
+                          role="group"
+                          aria-label="Movie view mode"
+                        >
+                          {(
+                            [
+                              ["folders", t("movies.viewFolders")],
+                              ["all", t("movies.viewAll")],
+                              ["groups", t("movies.viewGroups")],
+                            ] as const
+                          ).map(([modeKey, labelText]) => (
+                            <button
+                              key={modeKey}
+                              aria-pressed={p.movieViewMode === modeKey}
+                              onClick={() => {
+                                set({ movieViewMode: modeKey });
+                                if (modeKey !== "folders") setMovieFolderPath([]);
+                                if (modeKey !== "groups") setActiveMovieGroupId("");
+                              }}
+                            >
+                              {p.movieViewMode === modeKey && (
+                                <motion.span
+                                  className="filterPillBg"
+                                  layoutId={
+                                    reduce ? undefined : "atrium-movie-view"
+                                  }
+                                  transition={SPRING_PILL}
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {labelText}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      {tab === "Media" && p.movieViewMode === "groups" && !activeMovieGroup && (
+                        <button
+                          className="glass"
+                          onClick={() => setCreatingMovieGroup((v) => !v)}
+                        >
+                          <Plus size={15} />
+                          {t("group.new")}
+                        </button>
+                      )}
+                      {!mock && tab === "Media" && (
+                        <MovieTools
+                          settings={movieSettings}
+                          rescan={() => {
+                            void cinema.scan.refetch();
+                            void client.invalidateQueries({
+                              queryKey: ["movie-meta"],
+                            });
+                          }}
+                          scanning={cinema.scan.isFetching}
+                        />
+                      )}
+                    </div>
                   </div>
                   {!mock && cinema.warning && p.folders.length > 0 && (
                     <p role="alert">{cinema.warning}</p>
@@ -2194,14 +2414,261 @@ function App({ reduce }: { reduce: boolean }) {
                         </div>
                       )}
                     </div>
-                  ) : (
-                    <motion.div
-                      layoutScroll
-                      className={tab === "Media" ? "gridset" : "newMovies rail"}
-                    >
-                      {(tab === "Home" ? movies.slice(0, 12) : movies).map(
-                        (g) => card(g, true),
+                  ) : tab === "Home" ? (
+                    <motion.div layoutScroll className="newMovies rail">
+                      {movies.slice(0, 12).map((g) => card(g, true))}
+                    </motion.div>
+                  ) : p.movieViewMode === "folders" ? (
+                    <>
+                      {movieFolderPath.length > 0 && (() => {
+                        const currentItems = [
+                          ...folderView.directItems,
+                          ...folderView.subfolders.flatMap((sf) => sf.items),
+                        ];
+                        const currentRoot = currentItems[0]?.movieMeta.rootFolder || "";
+                        const currentKey = folderArtKey(currentRoot, movieFolderPath);
+                        const currentName = movieFolderPath[movieFolderPath.length - 1];
+                        return (
+                          <div className="breadcrumbBar">
+                            <div className="breadcrumbTrail">
+                              <button
+                                onClick={() =>
+                                  setMovieFolderPath((prev) => prev.slice(0, -1))
+                                }
+                                aria-label="Back"
+                              >
+                                <ChevronLeft size={14} />
+                              </button>
+                              <button onClick={() => setMovieFolderPath([])}>
+                                {t("movies.allFolders")}
+                              </button>
+                              {movieFolderPath.map((seg, idx) => (
+                                <span key={idx} className="flex gap-1 items-center">
+                                  <span>/</span>
+                                  <button
+                                    aria-current={
+                                      idx === movieFolderPath.length - 1
+                                        ? "page"
+                                        : undefined
+                                    }
+                                    onClick={() =>
+                                      setMovieFolderPath(
+                                        movieFolderPath.slice(0, idx + 1),
+                                      )
+                                    }
+                                  >
+                                    {seg}
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                            <button
+                              className="glass"
+                              onClick={() => {
+                                setCustomizeTarget({
+                                  key: currentKey,
+                                  label: currentName,
+                                  count: currentItems.length,
+                                });
+                                open("Customize Artwork…");
+                              }}
+                            >
+                              <ImageIcon size={14} />
+                              {t("art.customizeFolder")}
+                            </button>
+                          </div>
+                        );
+                      })()}
+                      <motion.div
+                        key={"folder:" + movieFolderPath.join("/")}
+                        initial={reduce ? false : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.22, ease: EASE }}
+                        className="gridset"
+                      >
+                        {folderView.subfolders.map((sf) => (
+                          <FolderTile
+                            key={sf.key}
+                            name={sf.name}
+                            artKey={sf.key}
+                            items={sf.items}
+                            scopePrefix={scope("")}
+                            onOpen={() => setMovieFolderPath(sf.path)}
+                            onCustomizeArt={() => {
+                              setCustomizeTarget({
+                                key: sf.key,
+                                label: sf.name,
+                                count: sf.items.length,
+                              });
+                              open("Customize Artwork…");
+                            }}
+                          />
+                        ))}
+                        {folderView.directItems.map((g) => card(g, true))}
+                      </motion.div>
+                    </>
+                  ) : p.movieViewMode === "groups" ? (
+                    <>
+                      {creatingMovieGroup && !activeMovieGroup && (
+                        <div className="groupStrip">
+                          <InlineGroupCreator
+                            scope="movies"
+                            onCancel={() => setCreatingMovieGroup(false)}
+                            onCreated={() => setCreatingMovieGroup(false)}
+                          />
+                        </div>
                       )}
+                      {activeMovieGroup ? (() => {
+                        const groupMovies = movies.filter((m) =>
+                          activeMovieGroup.itemIds.includes(m.id),
+                        );
+                        return (
+                          <>
+                            <div className="breadcrumbBar">
+                              <div className="breadcrumbTrail">
+                                <button
+                                  onClick={() => setActiveMovieGroupId("")}
+                                  aria-label="Back"
+                                >
+                                  <ChevronLeft size={14} />
+                                </button>
+                                <button onClick={() => setActiveMovieGroupId("")}>
+                                  {t("movies.allGroups")}
+                                </button>
+                                <span>/</span>
+                                {renamingGroupId === activeMovieGroup.id ? (
+                                  <form
+                                    className="inlineGroupForm"
+                                    onSubmit={(e) => {
+                                      e.preventDefault();
+                                      renameGroup(activeMovieGroup.id, renameDraft);
+                                      setRenamingGroupId("");
+                                    }}
+                                  >
+                                    <input
+                                      autoFocus
+                                      value={renameDraft}
+                                      onChange={(e) => setRenameDraft(e.target.value)}
+                                    />
+                                    <button type="submit" className="glass">
+                                      Save
+                                    </button>
+                                  </form>
+                                ) : (
+                                  <button aria-current="page">
+                                    {activeMovieGroup.name}
+                                  </button>
+                                )}
+                              </div>
+                              <div className="flex gap-2">
+                                <button
+                                  className="glass"
+                                  onClick={() => {
+                                    setCustomizeTarget({
+                                      key: groupArtKey(activeMovieGroup.id),
+                                      label: activeMovieGroup.name,
+                                      count: groupMovies.length,
+                                    });
+                                    open("Customize Artwork…");
+                                  }}
+                                >
+                                  <ImageIcon size={14} />
+                                  {t("art.customizeFolder")}
+                                </button>
+                                <button
+                                  className="glass round"
+                                  title={t("group.rename")}
+                                  aria-label={t("group.rename")}
+                                  onClick={() => {
+                                    setRenamingGroupId(activeMovieGroup.id);
+                                    setRenameDraft(activeMovieGroup.name);
+                                  }}
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  className="glass round"
+                                  title={t("group.delete")}
+                                  aria-label={t("group.delete")}
+                                  onClick={() => {
+                                    deleteGroup(activeMovieGroup.id);
+                                    setActiveMovieGroupId("");
+                                  }}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                            {groupMovies.length === 0 ? (
+                              <div className="emptyCinema">
+                                <Folder />
+                                <p>{t("group.empty")}</p>
+                              </div>
+                            ) : (
+                              <motion.div
+                                key={"mgroup:" + activeMovieGroup.id}
+                                initial={reduce ? false : { opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.22, ease: EASE }}
+                                className="gridset"
+                              >
+                                {groupMovies.map((g) => card(g, true))}
+                              </motion.div>
+                            )}
+                          </>
+                        );
+                      })() : movieGroups.length === 0 ? (
+                        <div className="emptyCinema">
+                          <Folder />
+                          <p>{t("group.empty")}</p>
+                          <div className="emptyActions">
+                            <button
+                              className="glass"
+                              onClick={() => setCreatingMovieGroup(true)}
+                            >
+                              <Plus size={15} />
+                              {t("group.new")}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <motion.div layoutScroll className="gridset">
+                          {movieGroups.map((grp) => {
+                            const grpItems = movies.filter((m) =>
+                              grp.itemIds.includes(m.id),
+                            );
+                            return (
+                              <FolderTile
+                                key={grp.id}
+                                name={grp.name}
+                                artKey={groupArtKey(grp.id)}
+                                items={grpItems}
+                                isGroup
+                                scopePrefix={scope("")}
+                                onOpen={() => setActiveMovieGroupId(grp.id)}
+                                onCustomizeArt={() => {
+                                  setCustomizeTarget({
+                                    key: groupArtKey(grp.id),
+                                    label: grp.name,
+                                    count: grpItems.length,
+                                  });
+                                  open("Customize Artwork…");
+                                }}
+                                onRename={() => {
+                                  setActiveMovieGroupId(grp.id);
+                                  setRenamingGroupId(grp.id);
+                                  setRenameDraft(grp.name);
+                                }}
+                                onDelete={() => deleteGroup(grp.id)}
+                              />
+                            );
+                          })}
+                        </motion.div>
+                      )}
+                    </>
+                  ) : (
+                    <motion.div layoutScroll className="gridset">
+                      {movies.map((g) => card(g, true))}
                     </motion.div>
                   )}
                 </section>
@@ -2217,10 +2684,10 @@ function App({ reduce }: { reduce: boolean }) {
                     </h2>
                     {tab === "Games" && (
                       <button
-                        className="glass"
+                        className="quietAction"
                         onClick={() => open("Settings")}
                       >
-                        <Plus />
+                        <Plus size={15} />
                         {t("hero.manageLibrary")}
                       </button>
                     )}
@@ -2262,38 +2729,17 @@ function App({ reduce }: { reduce: boolean }) {
                           </button>
                         ))}
                       </div>
-                      <div
-                        className="filterPills"
-                        role="group"
-                        aria-label="Compatibility filter"
-                      >
-                        {(
-                          [
-                            ["all", "All Status"],
-                            ["verified", "Verified"],
-                            ["playable", "Playable"],
-                            ["needs_setup", "Needs Setup"],
-                          ] as const
-                        ).map(([id, name]) => (
-                          <button
-                            key={id}
-                            aria-pressed={compatFilter === id}
-                            onClick={() => setCompatFilter(id)}
-                          >
-                            {compatFilter === id && (
-                              <motion.span
-                                className="filterPillBg"
-                                layoutId={
-                                  reduce ? undefined : "atrium-compat-filter"
-                                }
-                                transition={SPRING_PILL}
-                                aria-hidden="true"
-                              />
-                            )}
-                            {name}
-                          </button>
-                        ))}
-                      </div>
+                      <StatusDropdown
+                        ariaLabel="Compatibility status filter"
+                        value={compatFilter}
+                        options={[
+                          { value: "all", label: "All Status" },
+                          { value: "verified", label: "Verified" },
+                          { value: "playable", label: "Playable" },
+                          { value: "needs_setup", label: "Needs Setup" },
+                        ]}
+                        onChange={setCompatFilter}
+                      />
                       <AnimatePresence initial={false}>
                         {gameFilter === "retro" && romPlatforms.length > 0 && (
                           <motion.div
@@ -2352,6 +2798,94 @@ function App({ reduce }: { reduce: boolean }) {
                           </motion.div>
                         )}
                       </AnimatePresence>
+                      <div className="groupStrip">
+                        {gameGroups.length > 0 && (
+                          <button
+                            className="groupChip"
+                            aria-pressed={!activeGameGroupId}
+                            onClick={() => setActiveGameGroupId("")}
+                          >
+                            {t("filter.all")}
+                          </button>
+                        )}
+                        {gameGroups.map((grp) => (
+                          <button
+                            key={grp.id}
+                            className="groupChip"
+                            aria-pressed={activeGameGroupId === grp.id}
+                            onClick={() =>
+                              setActiveGameGroupId((cur) =>
+                                cur === grp.id ? "" : grp.id,
+                              )
+                            }
+                          >
+                            <span>{grp.name}</span>
+                            <small>{grp.itemIds.length}</small>
+                          </button>
+                        ))}
+                        {activeGameGroup && renamingGroupId === activeGameGroup.id ? (
+                          <form
+                            className="inlineGroupForm"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              renameGroup(activeGameGroup.id, renameDraft);
+                              setRenamingGroupId("");
+                            }}
+                          >
+                            <input
+                              autoFocus
+                              value={renameDraft}
+                              onChange={(e) => setRenameDraft(e.target.value)}
+                            />
+                            <button type="submit" className="glass">
+                              Save
+                            </button>
+                          </form>
+                        ) : activeGameGroup ? (
+                          <>
+                            <button
+                              className="glass round"
+                              title={t("group.rename")}
+                              aria-label={t("group.rename")}
+                              onClick={() => {
+                                setRenamingGroupId(activeGameGroup.id);
+                                setRenameDraft(activeGameGroup.name);
+                              }}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              className="glass round"
+                              title={t("group.delete")}
+                              aria-label={t("group.delete")}
+                              onClick={() => {
+                                deleteGroup(activeGameGroup.id);
+                                setActiveGameGroupId("");
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
+                        ) : null}
+                        {creatingGameGroup ? (
+                          <InlineGroupCreator
+                            scope="games"
+                            onCancel={() => setCreatingGameGroup(false)}
+                            onCreated={(g) => {
+                              setCreatingGameGroup(false);
+                              setActiveGameGroupId(g.id);
+                            }}
+                          />
+                        ) : (
+                          <button
+                            className="groupChip"
+                            onClick={() => setCreatingGameGroup(true)}
+                          >
+                            <Plus size={13} />
+                            <span>{t("group.new")}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                   {games.length === 0 ? (
@@ -2394,6 +2928,7 @@ function App({ reduce }: { reduce: boolean }) {
                             setGameFilter("all");
                             setPlatformFilter("all");
                             setCompatFilter("all");
+                            setActiveGameGroupId("");
                           }}
                         >
                           Show All Games
@@ -2717,6 +3252,53 @@ function App({ reduce }: { reduce: boolean }) {
         )}
       </AnimatePresence>
       <AnimatePresence>
+        {detailItemId && (() => {
+          const detailItem =
+            all.find((g) => g.id === detailItemId) ||
+            movies.find((m) => m.id === detailItemId);
+          if (!detailItem) return null;
+          return (
+            <DetailStage
+              key={detailItem.id}
+              item={detailItem}
+              allMovies={movies}
+              compat={compatSummaries[detailItem.id]}
+              mock={mock}
+              onClose={closeDetailStage}
+              onSelectItem={(next) => {
+                focus(next);
+                setDetailItemId(next.id);
+              }}
+              onPlay={(target) => void play(target)}
+              onPin={(target) => {
+                set({ pins: { ...p.pins, [scope(target.id)]: !target.pinned } });
+              }}
+              onOpenSettings={() => {
+                focus(detailItem);
+                openDetail("overview");
+              }}
+              onOpenEngine={() => {
+                focus(detailItem);
+                openDetail("engine");
+              }}
+              onOpenCompat={() => {
+                focus(detailItem);
+                openDetail("compat");
+              }}
+              onCustomizeArt={() => {
+                focus(detailItem);
+                setCustomizeTarget(null);
+                open("Customize Artwork…");
+              }}
+              onWatchTogether={(m) => {
+                setShareTargetMovie(m);
+                open("Watch Together");
+              }}
+            />
+          );
+        })()}
+      </AnimatePresence>
+      <AnimatePresence>
         {panel && (
           <Modal
             reduce={reduce}
@@ -2735,10 +3317,13 @@ function App({ reduce }: { reduce: boolean }) {
               >
             {panel === "detail" &&
               game &&
-              (movie || stream || game.id === "web:spotify") && (
+              (stream || game.id === "web:spotify") && (
                 <button
                   className="wide"
-                  onClick={() => open("Customize Artwork…")}
+                  onClick={() => {
+                    setCustomizeTarget(null);
+                    open("Customize Artwork…");
+                  }}
                 >
                   Customize Artwork…
                 </button>
@@ -2780,13 +3365,25 @@ function App({ reduce }: { reduce: boolean }) {
                   void ambient.begin();
                 }}
               />
-            ) : panel === "Customize Artwork…" && game ? (
+            ) : panel === "Customize Artwork…" && (customizeTarget || game) ? (
               <Customize
-                id={scope(game.id)}
-                rawId={game.id}
-                title={game.title}
+                key={customizeTarget ? customizeTarget.key : game!.id}
+                id={customizeTarget ? scope(customizeTarget.key) : scope(game!.id)}
+                rawId={customizeTarget ? customizeTarget.key : game!.id}
+                title={customizeTarget ? customizeTarget.label : game!.title}
                 mock={mock}
-                steamAppId={appId}
+                steamAppId={customizeTarget ? undefined : appId}
+                scopePrefix={scope("")}
+                folderTargets={
+                  customizeTarget
+                    ? [customizeTarget]
+                    : game?.kind === "local_movie"
+                      ? movieFolderTargets(game, movies)
+                      : []
+                }
+                initialTargetKey={customizeTarget?.key || ""}
+                defaultMode={customizeTarget || game?.kind === "local_movie" ? "local" : "sgdb"}
+                onlyTarget={!!customizeTarget}
               />
             ) : panel === "Spotify" ||
               (panel === "detail" && game?.id === "web:spotify") ? (
@@ -2816,6 +3413,14 @@ function App({ reduce }: { reduce: boolean }) {
               />
             ) : panel === "Quick Launch" ? (
               <Palette items={all} play={play} />
+            ) : panel === "Watch Together" ? (
+              <ShareModal
+                movie={shareTargetMovie || movie}
+                status={shareStatus}
+                onStatus={setShareStatus}
+                mock={mock}
+                close={shared.close}
+              />
             ) : panel === "detail" && movie ? (
               <MoviePanel
                 movie={movie}
@@ -2826,6 +3431,14 @@ function App({ reduce }: { reduce: boolean }) {
                 busy={finder.isPending}
                 status={searchStatus}
                 settings={movieSettings}
+                onCustomizeArt={() => {
+                  setCustomizeTarget(null);
+                  open("Customize Artwork…");
+                }}
+                onWatchTogether={() => {
+                  setShareTargetMovie(movie);
+                  open("Watch Together");
+                }}
               />
             ) : panel === "Add service" || stream ? (
               <ServicePanel

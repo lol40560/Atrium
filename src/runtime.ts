@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
-import { steamId } from "./library";
+import { movieFolderKeys, steamId } from "./library";
 import type {
   CompatUserVerdict,
   CustomEmulatorPreset,
@@ -13,12 +13,14 @@ import type {
   ResolutionOverride,
   RomFolderConfig,
   StreamMode,
+  UserGroup,
   WorkAppRule,
 } from "./library";
 import type { LanguagePref } from "./i18n";
 export type Slot = "poster" | "hero" | "logo";
 export type ArtFitMode = "auto" | "fit" | "fill";
-type Prefs = {
+export type MovieViewMode = "folders" | "all" | "groups";
+export type Prefs = {
   language: LanguagePref;
   overlayHotkey: string;
   reduce: boolean;
@@ -35,6 +37,9 @@ type Prefs = {
   autoPauseSpotify: boolean;
   tvAgent: string;
   customArt: Record<string, Partial<Record<Slot, string>>>;
+  folderArt: Record<string, Partial<Record<Slot, string>>>;
+  groups: UserGroup[];
+  movieViewMode: MovieViewMode;
   artFit: Record<string, ArtFitMode>;
   playlists: Record<string, { title: string; uri: string }[]>;
   folders: string[];
@@ -80,6 +85,9 @@ export const usePrefs = create<Prefs>()(
       autoPauseSpotify: true,
       tvAgent: "",
       customArt: {},
+      folderArt: {},
+      groups: [],
+      movieViewMode: "folders",
       artFit: {},
       playlists: {},
       iina: "",
@@ -109,6 +117,23 @@ export const usePrefs = create<Prefs>()(
 );
 export const set = usePrefs.setState;
 export const forced = import.meta.env.VITE_MOCK_LIBRARY === "1";
+
+export function resolveCustomArtPath(
+  prefs: Pick<Prefs, "customArt" | "folderArt">,
+  item: HubItem,
+  slot: Slot,
+  scopedPrefix: string,
+): string | undefined {
+  const direct = prefs.customArt[scopedPrefix + item.id]?.[slot];
+  if (direct) return direct;
+  if (item.kind === "local_movie") {
+    for (const fk of movieFolderKeys(item)) {
+      const inherited = prefs.folderArt[scopedPrefix + fk]?.[slot];
+      if (inherited) return inherited;
+    }
+  }
+  return undefined;
+}
 const names = {
   hero: "library_hero.jpg",
   logo: "logo.png",

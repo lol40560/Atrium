@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#08090C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Atrium</title>
+  <link rel="stylesheet" href="/assets/player.css" />
+</head>
+<body>
+  <div id="backdrop" class="backdrop" aria-hidden="true"></div>
+
+  <div id="joinGate" class="joinGate">
+    <div class="joinCard">
+      <div id="brandMark" class="brandMark">ATRIUM</div>
+      <h1 id="joinTitle">Loading…</h1>
+      <p id="joinEpisode" class="joinEpisode hidden"></p>
+      <p id="joinMeta" class="joinMeta"></p>
+      <label id="nameField" class="field hidden">
+        <span>Your Name</span>
+        <input id="nameInput" type="text" maxlength="24" placeholder="e.g. Alex" autocomplete="nickname" />
+      </label>
+      <label id="pinField" class="field hidden">
+        <span>Room PIN</span>
+        <input id="pinInput" type="tel" maxlength="8" inputmode="numeric" placeholder="4-digit PIN" autocomplete="off" />
+      </label>
+      <p id="joinError" class="joinError hidden" role="alert"></p>
+      <button id="joinBtn" class="primaryBtn" disabled>Play Now</button>
+      <button id="preloadGateBtn" class="secondaryBtn hidden" disabled>⬇ Preload 2 min</button>
+      <p id="preloadGateStatus" class="joinHint hidden"></p>
+      <p id="joinHint" class="joinHint"></p>
+    </div>
+  </div>
+
+  <div id="stage" class="stage hidden">
+    <video id="video" playsinline webkit-playsinline preload="auto" crossorigin="anonymous"></video>
+
+    <div id="captionOverlay" class="captionOverlay size-m" aria-live="off">
+      <div id="captionText" class="captionText"></div>
+    </div>
+
+    <div id="reactionsLayer" class="reactionsLayer" aria-hidden="true"></div>
+
+    <div id="waitOverlay" class="waitOverlay hidden">
+      <div class="waitPill">
+        <span class="spinner"></span>
+        <span id="waitLabel">Waiting for viewers to buffer…</span>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <div id="controls" class="controls">
+      <header class="topBar">
+        <div class="titleBlock">
+          <div id="playerTitle" class="playerTitle"></div>
+          <div id="playerSub" class="playerSub"></div>
+        </div>
+        <div class="topPills">
+          <button id="preloadBtn" class="pill hidden" title="Preload 2 min ahead">
+            <span id="preloadLabel">⬇ Preload</span>
+          </button>
+          <button id="nextEpBtn" class="pill hidden" title="Play Next Episode">
+            <span>Next</span>
+            <span>⏭</span>
+          </button>
+          <button id="libraryBtn" class="pill hidden" title="Episodes & Library">
+            <span>Episodes</span>
+          </button>
+          <button id="syncPill" class="pill mono hidden" title="Tap to re-sync">
+            <span class="dot" id="syncDot"></span>
+            <span id="syncText">Connecting…</span>
+          </button>
+          <button id="viewersBtn" class="pill hidden" title="Viewers">
+            <span id="viewerCount">1</span> viewers
+          </button>
+        </div>
+      </header>
+
+      <div class="bottomBar">
+        <div class="scrubRow">
+          <span id="curTime" class="mono timeLabel">0:00</span>
+          <div class="scrubWrap">
+            <div class="scrubTrack">
+              <div id="scrubBuffered" class="scrubBuffered"></div>
+            </div>
+            <input id="seekBar" class="seekBar" type="range" min="0" max="100" step="0.1" value="0" aria-label="Seek" />
+          </div>
+          <span id="durTime" class="mono timeLabel">0:00</span>
+        </div>
+
+        <div class="actionRow">
+          <div class="leftActions">
+            <button id="playBtn" class="iconBtn primaryIcon" aria-label="Play / Pause">▶</button>
+            <button id="back10Btn" class="iconBtn" aria-label="Back 10 seconds">−10</button>
+            <button id="fwd10Btn" class="iconBtn" aria-label="Forward 10 seconds">+10</button>
+            <button id="muteBtn" class="iconBtn" aria-label="Mute / Unmute">🔊</button>
+          </div>
+
+          <div class="rightActions">
+            <div class="emojiQuick hidden" id="emojiQuick">
+              <button data-emoji="❤️" aria-label="Heart">❤️</button>
+              <button data-emoji="😂" aria-label="Laugh">😂</button>
+              <button data-emoji="😮" aria-label="Wow">😮</button>
+              <button data-emoji="🍿" aria-label="Popcorn">🍿</button>
+            </div>
+            <button id="qualityBtn" class="iconBtn mono" aria-label="Stream Quality">720p</button>
+            <button id="ccBtn" class="iconBtn" aria-label="Subtitles">CC</button>
+            <button id="fsBtn" class="iconBtn" aria-label="Fullscreen">⛶</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside id="qualitySheet" class="sheet hidden" aria-label="Stream quality">
+      <div class="sheetHeader">
+        <h2>Quality &amp; Buffer</h2>
+        <button id="qualityClose" class="iconBtn">✕</button>
+      </div>
+      <div id="qualityList" class="trackList"></div>
+      <p class="sheetNote">Tip: Use <strong>480p</strong> or <strong>720p Smooth</strong> on cellular or different Wi-Fi networks.</p>
+    </aside>
+
+    <aside id="librarySheet" class="sheet hidden" aria-label="Episodes and Library">
+      <div class="sheetHeader">
+        <h2>Episodes &amp; Library</h2>
+        <button id="libraryClose" class="iconBtn">✕</button>
+      </div>
+      <a id="downloadMp4Link" class="downloadBtn hidden" href="#" download>⬇ Download MP4 (Offline)</a>
+      <input id="librarySearch" class="sheetSearch" type="search" placeholder="Search movies or shows…" />
+      <div id="seriesSection" class="hidden">
+        <div class="sheetLabel" id="seriesLabel">Up Next</div>
+        <div id="seriesList" class="trackList"></div>
+      </div>
+      <div class="sheetSection">
+        <div class="sheetLabel">All Library</div>
+        <div id="allLibraryList" class="trackList"></div>
+      </div>
+    </aside>
+
+    <aside id="ccSheet" class="sheet hidden" aria-label="Subtitle settings">
+      <div class="sheetHeader">
+        <h2>Captions / Subtitles</h2>
+        <button id="ccClose" class="iconBtn">✕</button>
+      </div>
+      <div id="trackList" class="trackList"></div>
+      <div class="sheetSection">
+        <span class="sheetLabel">Font Size</span>
+        <div class="segRow" id="sizeRow">
+          <button data-size="s">Small</button>
+          <button data-size="m" class="active">Medium</button>
+          <button data-size="l">Large</button>
+        </div>
+      </div>
+      <div class="sheetSection">
+        <span class="sheetLabel">Timing Offset</span>
+        <div class="segRow">
+          <button id="offMinus5">−0.5s</button>
+          <button id="offMinus1">−0.1s</button>
+          <button id="offReset" class="mono">0.0s</button>
+          <button id="offPlus1">+0.1s</button>
+          <button id="offPlus5">+0.5s</button>
+        </div>
+      </div>
+      <p id="ccNotice" class="sheetNote hidden"></p>
+    </aside>
+
+    <aside id="viewersSheet" class="sheet hidden" aria-label="Viewers">
+      <div class="sheetHeader">
+        <h2>Watching Now</h2>
+        <button id="viewersClose" class="iconBtn">✕</button>
+      </div>
+      <div id="viewersList" class="viewersList"></div>
+    </aside>
+  </div>
+
+  <script src="/assets/hls.light.min.js"></script>
+  <script src="/assets/player.js"></script>
+</body>
+</html>

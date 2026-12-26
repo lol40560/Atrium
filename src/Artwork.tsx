@@ -104,16 +104,8 @@ export function ArtSettings({ mock }: { mock: boolean }) {
   }
   return (
     <>
-      <label className="row">
-        Reduce Motion
-        <input
-          type="checkbox"
-          checked={p.reduce}
-          onChange={() => set({ reduce: !p.reduce })}
-        />
-      </label>
       {!mock && (
-        <>
+        <div className="settingsField">
           <label>
             SteamGridDB API Key
             <input
@@ -129,52 +121,83 @@ export function ArtSettings({ mock }: { mock: boolean }) {
             app icons and obsidian platform cards.
           </p>
           {(saved.data || input.trim()) && (
-            <button className="wide" onClick={() => void save(input.trim())}>
+            <button
+              className="settingsInlineBtn"
+              onClick={() => void save(input.trim())}
+            >
               {input.trim() ? "Save key" : "Remove saved key"}
             </button>
           )}
           {(error || saved.error) && (
             <p role="alert">{error || message(saved.error)}</p>
           )}
-        </>
+        </div>
       )}
-      <Collapsible title="Advanced">
-        <label>
-          YouTube TV User-Agent
-          <textarea
-            maxLength={512}
-            value={p.tvAgent || agent}
-            onChange={(e) =>
-              set({ tvAgent: e.target.value.replace(/[^\x20-\x7e]/g, "") })
-            }
-          />
-        </label>
-        <p>Close and reopen YouTube TV to apply.</p>
-        <button className="wide" onClick={() => set({ tvAgent: "" })}>
-          Restore Smart TV default
-        </button>
-      </Collapsible>
+      <div className="settingsGroupItem">
+        <Collapsible title="Advanced">
+          <label>
+            YouTube TV User-Agent
+            <textarea
+              maxLength={512}
+              value={p.tvAgent || agent}
+              onChange={(e) =>
+                set({ tvAgent: e.target.value.replace(/[^\x20-\x7e]/g, "") })
+              }
+            />
+          </label>
+          <p>Close and reopen YouTube TV to apply.</p>
+          <button
+            className="settingsInlineBtn"
+            onClick={() => set({ tvAgent: "" })}
+          >
+            Restore Smart TV default
+          </button>
+        </Collapsible>
+      </div>
     </>
   );
 }
+export type ArtworkTargetOption = {
+  key: string;
+  label: string;
+  count: number;
+};
+
 export function Customize({
   id,
   rawId,
   title,
   mock,
   steamAppId,
+  scopePrefix = "",
+  folderTargets = [],
+  initialTargetKey = "",
+  defaultMode = "sgdb",
+  onlyTarget = false,
 }: {
   id: string;
   rawId: string;
   title: string;
   mock: boolean;
   steamAppId?: string;
+  scopePrefix?: string;
+  folderTargets?: ArtworkTargetOption[];
+  initialTargetKey?: string;
+  defaultMode?: "sgdb" | "local";
+  onlyTarget?: boolean;
 }) {
-  const art = usePrefs((p) => p.customArt[id]);
+  const [selectedTargetKey, setSelectedTargetKey] = useState(initialTargetKey);
+  const isFolderTarget = !!selectedTargetKey;
+  const targetOption = folderTargets.find((f) => f.key === selectedTargetKey);
+  const art = usePrefs((p) =>
+    isFolderTarget
+      ? p.folderArt[scopePrefix + selectedTargetKey]
+      : p.customArt[id],
+  );
   const fitMode = usePrefs((p) => p.artFit[id] || "auto");
   const { t } = useT();
   const client = useQueryClient();
-  const [mode, setMode] = useState<"sgdb" | "local">("sgdb");
+  const [mode, setMode] = useState<"sgdb" | "local">(defaultMode);
   const [activeSlot, setActiveSlot] = useState<Slot>("poster");
   const [draftQuery, setDraftQuery] = useState(title);
   const [searchTitle, setSearchTitle] = useState(title);
@@ -211,6 +234,34 @@ export function Customize({
     }
   }
 
+  function saveSlot(slot: Slot, path: string | undefined) {
+    if (isFolderTarget) {
+      const storeKey = scopePrefix + selectedTargetKey;
+      set((p) => {
+        const current = { ...(p.folderArt[storeKey] || {}) };
+        if (path) current[slot] = path;
+        else delete current[slot];
+        return { folderArt: { ...p.folderArt, [storeKey]: current } };
+      });
+      return;
+    }
+    set((p) => ({
+      customArt: {
+        ...p.customArt,
+        [id]: { ...p.customArt[id], [slot]: path },
+      },
+    }));
+  }
+
+  function statusForSlot(slot: Slot, reset: boolean) {
+    if (isFolderTarget && targetOption) {
+      return reset
+        ? `Reset ${slot} for ${targetOption.label}.`
+        : `Applied ${slot} to all ${targetOption.count} items in ${targetOption.label}.`;
+    }
+    return reset ? `Reset ${slot}.` : `Updated ${slot}.`;
+  }
+
   async function applyCandidate(cand: SgdbCandidate) {
     if (applying) return;
     setApplying(cand.url);
@@ -222,14 +273,9 @@ export function Customize({
         kind: activeSlot,
         url: cand.url,
       });
-      set((p) => ({
-        customArt: {
-          ...p.customArt,
-          [id]: { ...p.customArt[id], [activeSlot]: path },
-        },
-      }));
-      invalidateItem();
-      setStatus(`Updated ${activeSlot}.`);
+      saveSlot(activeSlot, path);
+      if (!isFolderTarget) invalidateItem();
+      setStatus(statusForSlot(activeSlot, false));
     } catch (e) {
       fail(message(e));
     } finally {
@@ -243,6 +289,16 @@ export function Customize({
     fail("");
     setStatus("");
     try {
+      if (isFolderTarget) {
+        const storeKey = scopePrefix + selectedTargetKey;
+        set((p) => {
+          const next = { ...p.folderArt };
+          delete next[storeKey];
+          return { folderArt: next };
+        });
+        setStatus("Cleared folder artwork overrides.");
+        return;
+      }
       if (!mock && isTauri()) {
         await invoke("clear_artwork_cache", { id: rawId });
       }
@@ -267,14 +323,9 @@ export function Customize({
         ? undefined
         : await invoke<string | null>("pick_artwork");
       if (path === null) return;
-      set((p) => ({
-        customArt: {
-          ...p.customArt,
-          [id]: { ...p.customArt[id], [slot]: path },
-        },
-      }));
+      saveSlot(slot, path);
       fail("");
-      setStatus(reset ? `Reset ${slot}.` : `Updated ${slot}.`);
+      setStatus(statusForSlot(slot, reset));
     } catch (e) {
       fail(message(e));
     }
@@ -282,7 +333,35 @@ export function Customize({
 
   return (
     <>
-      <h3>{title}</h3>
+      <h3>{targetOption && onlyTarget ? targetOption.label : title}</h3>
+      {folderTargets.length > 0 && !onlyTarget && (
+        <label className="applyScope">
+          {t("art.applyTo")}
+          <select
+            value={selectedTargetKey}
+            onChange={(e) => {
+              setSelectedTargetKey(e.target.value);
+              setStatus("");
+              fail("");
+            }}
+          >
+            <option value="">{t("art.thisItemOnly")}</option>
+            {folderTargets.map((ft) => (
+              <option key={ft.key} value={ft.key}>
+                {ft.label} ({ft.count})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {isFolderTarget && targetOption && (
+        <p className="applyScopeHint">
+          {t("art.folderHint")
+            .replace("{name}", targetOption.label)
+            .replace("{n}", String(targetOption.count))}
+        </p>
+      )}
+      {!onlyTarget && (
       <div className="row compactRow" style={{ marginBottom: 10 }}>
         <span style={{ fontSize: 13, color: "var(--muted)" }}>
           {t("art.posterScaling")}
@@ -317,6 +396,7 @@ export function Customize({
           ))}
         </div>
       </div>
+      )}
       <div
         className="segmented customizeTabs"
         role="tablist"

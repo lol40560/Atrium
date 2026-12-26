@@ -140,15 +140,43 @@ async fn send_command(socket_path: &Path, payload: Value) -> Result<(), String> 
     Ok(())
 }
 
-pub fn cleanup_session(app: &tauri::AppHandle, socket_path: &Path) {
-    let matches = ACTIVE
+pub fn active_movie_id() -> Option<String> {
+    ACTIVE.lock().unwrap().as_ref().map(|l| l.info.id.clone())
+}
+
+pub fn active_playback_snapshot() -> Option<(String, f64, bool)> {
+    ACTIVE
         .lock()
         .unwrap()
         .as_ref()
-        .is_some_and(|l| l.info.socket_path == socket_path);
-    if matches {
-        *ACTIVE.lock().unwrap() = None;
+        .map(|l| (l.info.id.clone(), l.position_secs, l.paused))
+}
+
+pub async fn send_active_command(payload: Value) -> Result<(), String> {
+    let sock = ACTIVE
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|l| l.info.socket_path.clone())
+        .ok_or("No active movie session.")?;
+    send_command(&sock, payload).await
+}
+
+pub fn cleanup_session(app: &tauri::AppHandle, socket_path: &Path) {
+    let ended_id = {
+        let mut guard = ACTIVE.lock().unwrap();
+        let matches = guard
+            .as_ref()
+            .is_some_and(|l| l.info.socket_path == socket_path);
+        if matches {
+            guard.take().map(|l| l.info.id)
+        } else {
+            None
+        }
+    };
+    if let Some(movie_id) = ended_id {
         overlay::hide_overlay_window(app);
+        crate::share::on_iina_event(&movie_id, crate::share::sync::IinaSyncEvent::Ended);
     }
     let _ = std::fs::remove_file(socket_path);
 }
@@ -208,17 +236,26 @@ pub fn spawn_mpv_watcher(app: tauri::AppHandle, info: ActiveMediaInfo) {
             match name {
                 "time-pos" => {
                     if let Some(pos) = data.as_f64() {
-                        let payload = {
+                        let (payload, sync_evt) = {
                             let mut guard = ACTIVE.lock().unwrap();
                             if let Some(live) = guard.as_mut() {
+                                let jumped = (pos - live.position_secs).abs() > 1.8;
                                 live.position_secs = pos;
-                                live.paused.then(|| build_payload(live))
+                                let evt = if jumped {
+                                    crate::share::sync::IinaSyncEvent::Seek(pos, live.paused)
+                                } else {
+                                    crate::share::sync::IinaSyncEvent::Position(pos, live.paused)
+                                };
+                                (live.paused.then(|| build_payload(live)), Some((live.info.id.clone(), evt)))
                             } else {
-                                None
+                                (None, None)
                             }
                         };
                         if let Some(p) = payload {
                             overlay::update_media_state(&app, p);
+                        }
+                        if let Some((mid, evt)) = sync_evt {
+                            crate::share::on_iina_event(&mid, evt);
                         }
                     }
                 }
@@ -269,22 +306,43 @@ pub fn spawn_mpv_watcher(app: tauri::AppHandle, info: ActiveMediaInfo) {
                 "pause" => {
                     let is_paused = data.as_bool().unwrap_or(false);
                     if !is_paused {
-                        if let Some(live) = ACTIVE.lock().unwrap().as_mut() {
-                            live.paused = false;
-                            live.pause_seq = live.pause_seq.wrapping_add(1);
-                        }
-                        overlay::hide_overlay_window(&app);
-                    } else {
-                        let seq = {
+                        let sync_info = {
                             let mut guard = ACTIVE.lock().unwrap();
                             if let Some(live) = guard.as_mut() {
-                                live.paused = true;
+                                live.paused = false;
                                 live.pause_seq = live.pause_seq.wrapping_add(1);
-                                Some(live.pause_seq)
+                                Some((live.info.id.clone(), live.position_secs))
                             } else {
                                 None
                             }
                         };
+                        overlay::hide_overlay_window(&app);
+                        if let Some((mid, pos)) = sync_info {
+                            crate::share::on_iina_event(
+                                &mid,
+                                crate::share::sync::IinaSyncEvent::Pause(false, pos),
+                            );
+                        }
+                    } else {
+                        let (seq, sync_info) = {
+                            let mut guard = ACTIVE.lock().unwrap();
+                            if let Some(live) = guard.as_mut() {
+                                live.paused = true;
+                                live.pause_seq = live.pause_seq.wrapping_add(1);
+                                (
+                                    Some(live.pause_seq),
+                                    Some((live.info.id.clone(), live.position_secs)),
+                                )
+                            } else {
+                                (None, None)
+                            }
+                        };
+                        if let Some((mid, pos)) = sync_info {
+                            crate::share::on_iina_event(
+                                &mid,
+                                crate::share::sync::IinaSyncEvent::Pause(true, pos),
+                            );
+                        }
                         if let Some(expected_seq) = seq {
                             let app_clone = app.clone();
                             tauri::async_runtime::spawn(async move {

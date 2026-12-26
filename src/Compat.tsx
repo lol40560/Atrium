@@ -8,7 +8,7 @@ import {
   Cpu,
   Package,
   ShieldAlert,
-  Sparkles,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useT } from "./i18n";
 import type {
@@ -743,7 +743,7 @@ export function CompatSection({
       {diffs.length > 0 && rec && (
         <div className="compatDiffBox">
           <div className="compatDiffTitle">
-            <Sparkles size={14} />
+            <SlidersHorizontal size={14} />
             <span>{t("drawer.recommendedSetup")}</span>
           </div>
           <div className="compatDiffList">

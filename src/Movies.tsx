@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   useQuery,
   useQueries,
@@ -15,8 +16,21 @@ import {
   X,
   Settings2,
   Pin,
+  Radio,
+  Image as ImageIcon,
+  Copy,
+  Check,
+  Sparkles,
 } from "lucide-react";
-import { type Movie, samples, progress, connectTip } from "./library";
+import { GroupMembershipControl, StatusDropdown } from "./Groups";
+import {
+  type Movie,
+  samples,
+  progress,
+  connectTip,
+  folderArtKey,
+  formatEpisodeCode,
+} from "./library";
 import { message, usePrefs, set } from "./runtime";
 
 type Scan = {
@@ -315,13 +329,85 @@ export function useProbe(movie: Movie | undefined, mock: boolean) {
     },
   };
 }
+export type MovieSubfolder = {
+  name: string;
+  path: string[];
+  key: string;
+  items: Movie[];
+};
+
+export function browseMovieFolder(
+  movies: Movie[],
+  currentPath: string[],
+): { subfolders: MovieSubfolder[]; directItems: Movie[] } {
+  const folderMap = new Map<string, { path: string[]; items: Movie[]; root: string }>();
+  const directItems: Movie[] = [];
+
+  for (const movie of movies) {
+    const rel = movie.movieMeta.relativeFolders || [];
+    if (
+      rel.length < currentPath.length ||
+      !currentPath.every((seg, i) => rel[i] === seg)
+    ) {
+      continue;
+    }
+    if (rel.length === currentPath.length) {
+      directItems.push(movie);
+    } else {
+      const name = rel[currentPath.length];
+      const existing = folderMap.get(name);
+      if (existing) {
+        existing.items.push(movie);
+      } else {
+        folderMap.set(name, {
+          path: [...currentPath, name],
+          items: [movie],
+          root: movie.movieMeta.rootFolder || "",
+        });
+      }
+    }
+  }
+
+  const sortMovies = (list: Movie[]) =>
+    list.sort((a, b) => {
+      const aTv = a.movieMeta.mediaType === "tv" || a.movieMeta.episode !== undefined;
+      const bTv = b.movieMeta.mediaType === "tv" || b.movieMeta.episode !== undefined;
+      if (aTv && bTv) {
+        return (
+          (a.movieMeta.season ?? 0) - (b.movieMeta.season ?? 0) ||
+          (a.movieMeta.episode ?? 0) - (b.movieMeta.episode ?? 0) ||
+          a.title.localeCompare(b.title)
+        );
+      }
+      return a.title.localeCompare(b.title);
+    });
+
+  const subfolders: MovieSubfolder[] = [...folderMap.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(([name, entry]) => ({
+      name,
+      path: entry.path,
+      key: folderArtKey(entry.root, entry.path),
+      items: sortMovies(entry.items),
+    }));
+
+  return { subfolders, directItems: sortMovies(directItems) };
+}
+
 export function MovieInfo({ movie }: { movie: Movie }) {
   const m = movie.movieMeta;
   const mins = m.runtimeMinutes;
   const resume = progress(movie);
+  const epCode = formatEpisodeCode(m.season, m.episode);
   return (
     <>
       <div className="movieFacts">
+        {epCode && (
+          <code className="epFact">
+            {epCode}
+            {m.episodeTitle ? ` · ${m.episodeTitle}` : ""}
+          </code>
+        )}
         {resume && <span>{resume.left}m left</span>}
         {m.year && <span>{m.year}</span>}
         {!!mins && (
@@ -352,8 +438,11 @@ export function chosen(movie: Movie) {
   if (track.startsWith("sid:")) return track;
   return movie.movieMeta.subtitlePaths.includes(track) ? track : "";
 }
-function choose(id: string, path: string) {
+export function setMovieTrack(id: string, path: string) {
   set((p) => ({ tracks: { ...p.tracks, [id]: path } }));
+}
+function choose(id: string, path: string) {
+  setMovieTrack(id, path);
 }
 export function useSubtitleSearch(mock: boolean) {
   const client = useQueryClient();
@@ -376,6 +465,8 @@ export function MoviePanel({
   status,
   settings,
   mock,
+  onWatchTogether,
+  onCustomizeArt,
 }: {
   movie: Movie;
   play: () => void;
@@ -385,10 +476,78 @@ export function MoviePanel({
   status: string;
   settings: () => void;
   mock: boolean;
+  onWatchTogether?: () => void;
+  onCustomizeArt?: () => void;
 }) {
   const m = movie.movieMeta;
   const client = useQueryClient();
   const [importMsg, setImportMsg] = useState("");
+  const [copiedPath, setCopiedPath] = useState(false);
+  const [aiLang, setAiLang] = useState("auto");
+  const [aiModel, setAiModel] = useState("large-v3-turbo");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiProgress, setAiProgress] = useState<{
+    stage: string;
+    percent: number;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (mock || !isTauri()) return;
+    let active = true;
+    const stop = listen<{
+      movieId: string;
+      stage: string;
+      percent: number;
+      message: string;
+    }>("local-caption-progress", (e) => {
+      if (!active || e.payload?.movieId !== movie.id) return;
+      setAiProgress({
+        stage: e.payload.stage,
+        percent: e.payload.percent,
+        message: e.payload.message,
+      });
+    });
+    return () => {
+      active = false;
+      void stop.then((fn) => fn());
+    };
+  }, [movie.id, mock]);
+
+  async function generateAiCaptions() {
+    setImportMsg("");
+    if (mock || !isTauri()) {
+      setImportMsg("Preview · Offline AI captions run locally via whisper.cpp in the desktop app.");
+      return;
+    }
+    setAiBusy(true);
+    setAiProgress({ stage: "starting", percent: 0, message: "Preparing local AI…" });
+    try {
+      const saved = await invoke<string>("generate_local_captions", {
+        id: movie.id,
+        language: aiLang,
+        model: aiModel,
+      });
+      choose(movie.id, saved);
+      await client.invalidateQueries({ queryKey: ["movies"] });
+      setImportMsg("Generated & selected · " + saved.split("/").pop());
+    } catch (e) {
+      const msg = message(e);
+      if (msg !== "CANCELLED") setImportMsg(msg);
+      else setImportMsg("Caption generation cancelled.");
+    } finally {
+      setAiBusy(false);
+      setAiProgress(null);
+    }
+  }
+
+  async function cancelAiCaptions() {
+    if (mock || !isTauri()) return;
+    try {
+      await invoke("cancel_local_captions");
+    } catch {}
+  }
+
   async function importSub() {
     setImportMsg("");
     if (mock) {
@@ -406,77 +565,197 @@ export function MoviePanel({
     }
   }
   const embedded = m.embeddedSubtitles || [];
+  const subOptions = [
+    { value: "", label: "Automatic · IINA" },
+    ...embedded.map((sub) => ({
+      value: `sid:${sub.sid}`,
+      label: `Embedded · ${sub.language}${sub.title ? ` (${sub.title})` : ""}`,
+    })),
+    ...m.subtitlePaths.map((path, i) => ({
+      value: path,
+      label: `${m.languages[i] || "Sub"} · ${path.split("/").pop() || path}`,
+    })),
+  ];
+  const fileName = m.filePath.split("/").pop() || m.filePath;
   return (
     <div className="moviePanel">
-      {movie.artwork.heroUrl && <img src={movie.artwork.heroUrl} alt="" />}
-      <MovieInfo movie={movie} />
-      <label>
-        Subtitle track
-        <select
-          value={chosen(movie)}
-          onChange={(e) => choose(movie.id, e.target.value)}
-        >
-          <option value="">Automatic · IINA</option>
-          {embedded.map((sub) => (
-            <option value={`sid:${sub.sid}`} key={`sid:${sub.sid}`}>
-              Embedded · {sub.language}
-              {sub.title ? ` (${sub.title})` : ""}
-            </option>
-          ))}
-          {m.subtitlePaths.map((path, i) => (
-            <option value={path} key={path}>
-              {m.languages[i]} · {path.split("/").pop()}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        className="wide"
-        disabled={busy || !!movie.offlineDrive || !!m.downloading}
-        onClick={find}
-      >
-        <Search size={17} />
-        {busy ? "Searching…" : "Auto-Find Subtitles"}
-      </button>
-      <button
-        className="wide"
-        disabled={!!movie.offlineDrive || !!m.downloading}
-        onClick={() => void importSub()}
-      >
-        <Subtitles size={17} />
-        Import Subtitle (.srt / .ass)
-      </button>
-      <p className="mt-3">Zero-key multi-source · zh-TW → zh-CN → English</p>
-      {(importMsg || status) && (
-        <p className="trackStatus" role="status">
-          {importMsg || status}
-        </p>
+      {movie.artwork.heroUrl && (
+        <img className="moviePanelHero" src={movie.artwork.heroUrl} alt="" />
       )}
-      {m.downloading ? (
-        <div className="steamStatusPill wide" role="status">
-          Downloading…
-        </div>
-      ) : (
+      <div className="moviePanelActions">
+        {m.downloading ? (
+          <div className="steamStatusPill" role="status">
+            Downloading…
+          </div>
+        ) : (
+          <button
+            className="primary moviePlayBtn"
+            title={connectTip(movie)}
+            disabled={!!movie.offlineDrive}
+            onClick={play}
+          >
+            <Play size={16} fill="currentColor" />
+            {progress(movie) ? "Resume" : mock ? "Preview" : "Play in IINA"}
+          </button>
+        )}
         <button
-          className="wide primary"
-          title={connectTip(movie)}
-          disabled={!!movie.offlineDrive}
-          onClick={play}
+          className="movieIconBtn"
+          title={movie.pinned ? "Unpin from Home" : "Pin to Home"}
+          aria-label={movie.pinned ? "Unpin from Home" : "Pin to Home"}
+          onClick={pin}
         >
-          <Play size={16} fill="currentColor" />
-          {progress(movie) ? "Resume" : mock ? "Preview" : "Play in IINA"}
+          <Pin size={16} fill={movie.pinned ? "currentColor" : "none"} />
         </button>
-      )}
-      <button className="wide" onClick={pin}>
-        <Pin size={16} />
-        {movie.pinned ? "Unpin from Home" : "Pin to Home"}
+        {onWatchTogether && (
+          <button
+            className="movieIconBtn"
+            title="Watch Together"
+            aria-label="Watch Together"
+            disabled={!!movie.offlineDrive || !!m.downloading}
+            onClick={onWatchTogether}
+          >
+            <Radio size={16} />
+          </button>
+        )}
+        {onCustomizeArt && (
+          <button
+            className="movieIconBtn"
+            title="Customize Artwork"
+            aria-label="Customize Artwork"
+            onClick={onCustomizeArt}
+          >
+            <ImageIcon size={16} />
+          </button>
+        )}
+        {!mock && (
+          <button
+            className="movieIconBtn"
+            title="Movie settings"
+            aria-label="Movie settings"
+            onClick={settings}
+          >
+            <Settings2 size={16} />
+          </button>
+        )}
+      </div>
+
+      <MovieInfo movie={movie} />
+
+      <div className="settingsSectionLabel" style={{ marginTop: 14 }}>
+        Subtitles
+      </div>
+      <div className="settingsGroup movieSubGroup">
+        <div className="movieSubDropdownWrap">
+          <StatusDropdown
+            ariaLabel="Subtitle track"
+            value={chosen(movie)}
+            options={subOptions}
+            onChange={(val) => choose(movie.id, val)}
+          />
+        </div>
+        <div className="movieSubBtnRow">
+          <button
+            className="movieSubBtn"
+            disabled={busy || !!movie.offlineDrive || !!m.downloading}
+            onClick={find}
+          >
+            <Search size={14} />
+            {busy ? "Searching…" : "Auto-Find"}
+          </button>
+          <button
+            className="movieSubBtn"
+            disabled={!!movie.offlineDrive || !!m.downloading || aiBusy}
+            onClick={() => void importSub()}
+          >
+            <Subtitles size={14} />
+            Import .srt / .ass
+          </button>
+        </div>
+        <div className="localCaptionBox">
+          <div className="localCaptionHeader">
+            <Sparkles size={13} />
+            <span>Offline AI Captions (No API)</span>
+          </div>
+          <div className="localCaptionRow">
+            <select
+              aria-label="Caption language"
+              value={aiLang}
+              disabled={aiBusy}
+              onChange={(e) => setAiLang(e.target.value)}
+            >
+              <option value="auto">Auto-Detect</option>
+              <option value="en">English</option>
+              <option value="zh">中文 (Chinese)</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+            </select>
+            <select
+              aria-label="Whisper model"
+              value={aiModel}
+              disabled={aiBusy}
+              onChange={(e) => setAiModel(e.target.value)}
+            >
+              <option value="large-v3-turbo">Turbo (~574MB)</option>
+              <option value="small">Small (~466MB)</option>
+            </select>
+          </div>
+          {aiBusy ? (
+            <>
+              <div className="localCaptionProgress">
+                <div
+                  className="localCaptionBar"
+                  style={{ width: `${Math.max(4, aiProgress?.percent || 0)}%` }}
+                />
+              </div>
+              <div className="localCaptionStatusRow">
+                <span>{aiProgress?.message || "Working locally…"}</span>
+                <button
+                  type="button"
+                  className="localCaptionCancel"
+                  onClick={() => void cancelAiCaptions()}
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="movieSubBtn wide"
+              disabled={!!movie.offlineDrive || !!m.downloading}
+              onClick={() => void generateAiCaptions()}
+            >
+              <Sparkles size={14} />
+              Generate Captions (Local GPU)
+            </button>
+          )}
+        </div>
+        <p className="movieSubHint">Zero-key multi-source · Local whisper.cpp Metal GPU</p>
+        {(importMsg || status) && (
+          <p className="trackStatus" role="status">
+            {importMsg || status}
+          </p>
+        )}
+      </div>
+
+      <div className="movieGroupWrap">
+        <GroupMembershipControl itemId={movie.id} scope="movies" />
+      </div>
+
+      <button
+        type="button"
+        className="movieFileFooter"
+        title="Click to copy full file path"
+        onClick={() => {
+          void navigator.clipboard.writeText(m.filePath).then(() => {
+            setCopiedPath(true);
+            setTimeout(() => setCopiedPath(false), 1800);
+          });
+        }}
+      >
+        <span className="truncate">{fileName}</span>
+        {copiedPath ? <Check size={12} /> : <Copy size={12} />}
       </button>
-      {!mock && (
-        <button className="wide" onClick={settings}>
-          Movie settings
-        </button>
-      )}
-      <p className="mt-5">{m.filePath}</p>
     </div>
   );
 }

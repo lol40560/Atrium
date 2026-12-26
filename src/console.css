@@ -1,9 +1,70 @@
 main {
   overflow: clip;
 }
+.railCardWrap {
+  position: relative;
+  min-width: 0;
+  flex: 0 0 min(21vw, 35vh);
+  scroll-snap-align: start;
+}
+.railCardWrap .card {
+  width: 100%;
+  flex: none;
+}
+.streamingRail .railCardWrap {
+  flex-basis: min(28.9vw, 45vh);
+}
+@media (max-width: 1000px) {
+  .streamingRail .railCardWrap {
+    flex-basis: 28.5vw;
+  }
+}
+.cardQuickPlay {
+  position: absolute;
+  right: 10px;
+  bottom: 46px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #06070a;
+  background: rgba(245, 247, 250, 0.94);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transform: translateY(4px) scale(0.92);
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.16s ease;
+  z-index: 4;
+}
+.posterWrap:hover .cardQuickPlay,
+.posterWrap:focus-within .cardQuickPlay,
+.railCardWrap:hover .cardQuickPlay,
+.railCardWrap:focus-within .cardQuickPlay {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.cardQuickPlay:hover:enabled {
+  background: #ffffff;
+  transform: translateY(0) scale(1.06);
+}
+.railCardWrap .cardQuickPlay {
+  bottom: 52px;
+}
+
 .frame {
   position: relative;
   display: block;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.card:is(:hover, .chosen, :focus-visible) .frame {
+  transform: translateY(-4px);
 }
 /* Keep the shared layout geometry available for the next directional move. */
 :root[data-pointer] .focusRing {
@@ -29,10 +90,9 @@ main {
   inset: 0;
   border-radius: 16px;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 28%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
   opacity: 0;
-  transition: opacity 0.26s ease;
+  transition: opacity 0.24s ease;
 }
 .card:is(:hover, :root:not([data-pointer]) :focus-visible) .frame:after {
   opacity: 1;

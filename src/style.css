@@ -197,8 +197,8 @@ header {
   z-index: 6;
   background: linear-gradient(
     180deg,
-    rgba(6, 7, 10, 0.88) 0%,
-    rgba(6, 7, 10, 0.56) 56%,
+    rgba(6, 7, 10, 0.48) 0%,
+    rgba(6, 7, 10, 0.18) 58%,
     transparent 100%
   );
 }
@@ -207,7 +207,7 @@ header:before {
   content: "";
   inset: 0;
   position: absolute;
-  backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(135%);
   mask-image: linear-gradient(180deg, #000 35%, transparent 100%);
   pointer-events: none;
 }
@@ -335,15 +335,20 @@ header button:focus-visible {
 }
 
 .status .glass {
-  height: 34px;
+  height: 32px;
   font-size: 12.5px;
-  padding: 0 12px;
+  padding: 0 11px;
   gap: 7px;
   white-space: nowrap;
   flex-shrink: 0;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: none;
+  backdrop-filter: blur(16px);
+}
+
+.status .glass:hover:enabled {
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow: none;
 }
 
 .status .now {
@@ -475,11 +480,14 @@ dialog .row > button {
 
 .metaText {
   font:
-    500 12px ui-monospace,
-    SFMono-Regular,
-    monospace;
+    500 13px -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    "PingFang TC",
+    sans-serif;
   font-variant-numeric: tabular-nums;
-  color: rgba(214, 222, 234, 0.8);
+  letter-spacing: -0.01em;
+  color: rgba(226, 232, 240, 0.82);
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
   margin-right: 4px;
 }
@@ -489,20 +497,20 @@ dialog .row > button {
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 11px;
+  padding: 0 12px;
   border-radius: 999px;
   font:
-    550 11px ui-monospace,
-    SFMono-Regular,
-    monospace;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+    520 12.5px -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Text",
+    "PingFang TC",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   color: rgba(235, 240, 248, 0.88);
-  background: rgba(14, 17, 24, 0.56);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(24px) saturate(140%);
+  background: rgba(12, 15, 22, 0.48);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px) saturate(135%);
 }
 
 .metaChip:hover:enabled {
@@ -626,10 +634,9 @@ h2 {
 .card:focus-visible .tile,
 .card:focus-visible .poster {
   filter: brightness(1.02) saturate(1.05);
-  transform: translateY(-4px);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
     0 22px 48px rgba(0, 0, 0, 0.68);
 }
 
@@ -950,9 +957,100 @@ dialog h3 {
 
 dialog .wide {
   width: 100%;
-  height: 44px;
-  margin-top: 10px;
-  font-size: 14px;
+  height: 36px;
+  margin-top: 8px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  background: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+dialog .wide:hover:enabled {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.settingsSectionLabel {
+  margin: 20px 0 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.settingsGroup {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 14px;
+  padding: 4px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.settingsGroup > .row,
+.settingsGroup > label.row {
+  padding: 11px 0;
+  margin: 0;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.settingsGroup > .row + .row,
+.settingsGroup > label.row + label.row,
+.settingsGroup > p + .row,
+.settingsGroup > p + label.row,
+.settingsGroup > .row + .settingsGroupItem,
+.settingsGroup > .settingsGroupItem + .settingsGroupItem {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.settingsGroup > p {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.settingsGroup .settingsInlineBtn {
+  align-self: flex-start;
+  height: 30px;
+  padding: 0 12px;
+  margin: 2px 0 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.settingsGroup .settingsInlineBtn:hover:enabled {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.settingsGroup .settingsField {
+  padding: 11px 0;
+}
+
+.settingsGroup .settingsField label {
+  margin: 0;
+}
+
+.settingsGroup .movieSettings {
+  margin: 8px 0;
+}
+
+.settingsGroup .movieSettings > h3 {
+  display: none;
+}
+
+.settingsGroup .accordion {
+  margin: 4px 0;
+}
+
+.settingsGroup .accordionTrigger {
+  margin: 0;
+  padding: 10px 0;
 }
 
 input[type="checkbox"] {

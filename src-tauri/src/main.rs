@@ -6,6 +6,7 @@ mod emulators;
 mod media;
 mod movies;
 mod native;
+mod share;
 mod steam;
 mod storage;
 mod streaming;
@@ -371,6 +372,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Runtime::default())
         .manage(movies::Catalog::default())
+        .manage(share::ShareState::default())
         .setup(|app| {
             use tauri::Manager;
             storage::playtime::init(app.handle().clone());
@@ -455,6 +457,19 @@ fn main() {
                 movies::ipc::media_overlay_quit_to_atrium,
                 movies::find_subtitles,
                 movies::import_subtitle,
+                movies::local_captions::local_caption_status,
+                movies::local_captions::generate_local_captions,
+                movies::local_captions::cancel_local_captions,
+                share::share_capabilities,
+                share::share_start,
+                share::share_status,
+                share::share_update_options,
+                share::share_toggle_tunnel,
+                share::share_install_cloudflared,
+                share::share_kick_peer,
+                share::share_launch_host_iina,
+                share::share_open_in_browser,
+                share::share_stop,
                 streaming::safari_apps,
                 streaming::launch_stream,
                 scan,
@@ -480,6 +495,7 @@ fn main() {
         .expect("Atrium failed to start")
         .run(|_, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                share::shutdown_all();
                 system::overlay::shutdown();
                 control::exit();
                 storage::playtime::flush()

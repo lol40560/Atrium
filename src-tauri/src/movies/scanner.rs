@@ -22,6 +22,12 @@ pub struct Movie {
     pub added: u64,
     #[serde(default)]
     pub downloading: bool,
+    pub season: Option<u32>,
+    pub episode: Option<u32>,
+    pub episode_title: Option<String>,
+    pub media_type: String,
+    pub root_folder: Option<String>,
+    pub relative_folders: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,33 +56,34 @@ static TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(web[ .-]?(dl|rip)|bluray|blu[ .-]ray|remux|b[dr]rip|bdrip|dvdrip|hdtv|hdr10\+?|hdr|dv|dolby[ .-]vision|dts|aac|ddp|atmos|proper|repack|extended|unrated|imax|director.s cut)\b").unwrap()
 });
 static GROUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:\[[^\]]+\][ ._-]*)+").unwrap());
-fn parse(stem: &str) -> (String, Option<String>, Option<String>, Option<String>) {
+static EPISODE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:S(\d{1,2})[ ._-]*E(\d{1,3})|(\d{1,2})x(\d{1,3}))\b").unwrap()
+});
+static TECH_PAREN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)[\(\[](?:[^)\]]*\b(?:2160p?|1080[pi]?|720p?|480p?|576p?|4320p?|4k|8k|uhd|x26[45]|h[ .-]?26[45]|hevc|avc|av1|web[ .-]?(?:dl|rip)|bluray|blu[ .-]ray|remux|b[dr]rip|dvdrip|hdtv|hdr10\+?|hdr|aac|ddp|dts|atmos|10bit|8bit|amzn|nf|dsnp|atvp|hmax)\b[^)\]]*)[\)\]]").unwrap()
+});
+#[derive(Debug, PartialEq, Eq)]
+struct ParsedName {
+    title: String,
+    year: Option<String>,
+    resolution: Option<String>,
+    codec: Option<String>,
+    season: Option<u32>,
+    episode: Option<u32>,
+    episode_title: Option<String>,
+    media_type: String,
+}
+fn parse(stem: &str) -> ParsedName {
     let clean = GROUP.replace(stem, "").replace(['.', '_'], " ");
     let res = RES.find(&clean);
     let codec = CODEC.find(&clean);
-    let end = [res, codec, TAG.find(&clean)]
-        .into_iter()
-        .flatten()
-        .filter(|m| m.start() > 0)
-        .map(|m| m.start())
-        .min()
-        .unwrap_or(clean.len());
     let trim = |c: char| c.is_whitespace() || "()[]{}-".contains(c);
-    let year = YEAR
-        .find_iter(&clean[..end])
-        .filter(|m| !clean[..m.start()].trim_matches(trim).is_empty())
-        .last();
-    let title = clean[..year.map_or(end, |m| m.start())]
-        .trim_matches(trim)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
     let resolution = res.map(|m| match m.as_str().to_ascii_lowercase().as_str() {
         "uhd" | "4k" | "2160" | "2160p" => "4K".into(),
         "4320" | "4320p" | "8k" => "8K".into(),
         s => format!("{}p", s.trim_end_matches(['p', 'i'])),
     });
-    let codec = codec.map(|m| {
+    let codec_str = codec.map(|m| {
         match m
             .as_str()
             .replace([' ', '.', '-'], "")
@@ -88,16 +95,89 @@ fn parse(stem: &str) -> (String, Option<String>, Option<String>, Option<String>)
             s => s.into(),
         }
     });
-    (
-        if title.is_empty() {
+
+    if let Some(caps) = EPISODE.captures(&clean) {
+        let ep_match = caps.get(0).unwrap();
+        let season = caps
+            .get(1)
+            .or_else(|| caps.get(3))
+            .and_then(|m| m.as_str().parse::<u32>().ok());
+        let episode = caps
+            .get(2)
+            .or_else(|| caps.get(4))
+            .and_then(|m| m.as_str().parse::<u32>().ok());
+        let before = &clean[..ep_match.start()];
+        let year = YEAR
+            .find_iter(before)
+            .filter(|m| !before[..m.start()].trim_matches(trim).is_empty())
+            .last();
+        let raw_title = before[..year.map_or(before.len(), |m| m.start())]
+            .trim_matches(trim)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let after = &clean[ep_match.end()..];
+        let end_after = [
+            RES.find(after).map(|m| m.start()),
+            CODEC.find(after).map(|m| m.start()),
+            TAG.find(after).map(|m| m.start()),
+            TECH_PAREN.find(after).map(|m| m.start()),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(after.len());
+        let ep_title = after[..end_after]
+            .trim_matches(trim)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        return ParsedName {
+            title: if raw_title.is_empty() {
+                stem.to_string()
+            } else {
+                raw_title
+            },
+            year: year.map(|m| m.as_str().to_string()),
+            resolution,
+            codec: codec_str,
+            season,
+            episode,
+            episode_title: (!ep_title.is_empty()).then_some(ep_title),
+            media_type: "tv".into(),
+        };
+    }
+
+    let end = [res, codec, TAG.find(&clean)]
+        .into_iter()
+        .flatten()
+        .filter(|m| m.start() > 0)
+        .map(|m| m.start())
+        .min()
+        .unwrap_or(clean.len());
+    let year = YEAR
+        .find_iter(&clean[..end])
+        .filter(|m| !clean[..m.start()].trim_matches(trim).is_empty())
+        .last();
+    let title = clean[..year.map_or(end, |m| m.start())]
+        .trim_matches(trim)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    ParsedName {
+        title: if title.is_empty() {
             stem.to_string()
         } else {
             title
         },
-        year.map(|m| m.as_str().to_string()),
+        year: year.map(|m| m.as_str().to_string()),
         resolution,
-        codec,
-    )
+        codec: codec_str,
+        season: None,
+        episode: None,
+        episode_title: None,
+        media_type: "movie".into(),
+    }
 }
 pub fn language(suffix: &str) -> String {
     let lang = suffix.to_lowercase().replace('_', "-");
@@ -173,7 +253,7 @@ pub fn scan(roots: Vec<PathBuf>) -> Scan {
         movies: vec![],
         warnings: vec![],
     };
-    let mut videos = HashSet::new();
+    let mut videos: HashMap<PathBuf, PathBuf> = HashMap::new();
     let mut partials: HashMap<PathBuf, HashSet<String>> = HashMap::new();
     let mut subs: HashMap<PathBuf, Vec<PathBuf>> = HashMap::new();
     let mut visited = HashSet::new();
@@ -184,7 +264,7 @@ pub fn scan(roots: Vec<PathBuf>) -> Scan {
             continue;
         }
         let root = root.canonicalize().unwrap_or(root);
-        for result in WalkDir::new(root)
+        for result in WalkDir::new(&root)
             .follow_links(false)
             .into_iter()
             .filter_entry(|e| {
@@ -215,7 +295,7 @@ pub fn scan(roots: Vec<PathBuf>) -> Scan {
                 .as_str()
             {
                 "mkv" | "mp4" | "avi" | "mov" => {
-                    videos.insert(path);
+                    videos.entry(path).or_insert_with(|| root.clone());
                 }
                 "part" | "crdownload" | "aria2" | "download" | "tmp" => {
                     if let (Some(parent), Some(name)) = (
@@ -239,7 +319,7 @@ pub fn scan(roots: Vec<PathBuf>) -> Scan {
     const PARTIAL_EXTS: &[&str] = &["part", "crdownload", "aria2", "download", "tmp"];
     let mut pending_growth: Vec<(PathBuf, u64)> = Vec::new();
     let mut flagged_paths: HashSet<PathBuf> = HashSet::new();
-    for path in &videos {
+    for path in videos.keys() {
         let parent = path.parent().unwrap();
         let file_name = path
             .file_name()
@@ -283,9 +363,9 @@ pub fn scan(roots: Vec<PathBuf>) -> Scan {
             }
         }
     }
-    for path in videos {
+    for (path, root) in videos {
         let stem = path.file_stem().unwrap().to_str().unwrap();
-        let (title, year, resolution, codec) = parse(stem);
+        let parsed = parse(stem);
         let (subtitle_paths, languages) = sidecars(
             stem,
             subs.get(path.parent().unwrap())
@@ -297,18 +377,37 @@ pub fn scan(roots: Vec<PathBuf>) -> Scan {
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_secs());
         let downloading = flagged_paths.contains(&path);
+        let relative_folders = path
+            .parent()
+            .and_then(|p| p.strip_prefix(&root).ok())
+            .map(|rel| {
+                rel.components()
+                    .filter_map(|c| match c {
+                        std::path::Component::Normal(s) => s.to_str().map(String::from),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let root_folder = Some(root.to_string_lossy().into_owned());
         out.movies.push(Entry {
             id: format!("movie:{}", hash(path.to_str().unwrap())),
-            title,
+            title: parsed.title,
             movie_meta: Movie {
                 file_path: path,
-                year,
-                resolution,
-                codec,
+                year: parsed.year,
+                resolution: parsed.resolution,
+                codec: parsed.codec,
                 subtitle_paths,
                 languages,
                 added,
                 downloading,
+                season: parsed.season,
+                episode: parsed.episode,
+                episode_title: parsed.episode_title,
+                media_type: parsed.media_type,
+                root_folder,
+                relative_folders,
             },
         })
     }
@@ -325,26 +424,65 @@ mod tests {
     use super::*;
     #[test]
     fn release_names() {
-        assert_eq!(
-            parse("[Group] Blade.Runner.2049.2017.2160p.UHD.BluRay.x265-GRP"),
-            (
-                "Blade Runner 2049".into(),
-                Some("2017".into()),
-                Some("4K".into()),
-                Some("HEVC".into())
-            )
+        let br = parse("[Group] Blade.Runner.2049.2017.2160p.UHD.BluRay.x265-GRP");
+        assert_eq!(br.title, "Blade Runner 2049");
+        assert_eq!(br.year.as_deref(), Some("2017"));
+        assert_eq!(br.resolution.as_deref(), Some("4K"));
+        assert_eq!(br.codec.as_deref(), Some("HEVC"));
+        assert_eq!(br.media_type, "movie");
+        assert_eq!(br.season, None);
+        assert_eq!(br.episode, None);
+
+        let w = parse("1917 (2019) [1080p] WEB-DL H.264");
+        assert_eq!(w.title, "1917");
+        assert_eq!(w.year.as_deref(), Some("2019"));
+        assert_eq!(w.resolution.as_deref(), Some("1080p"));
+        assert_eq!(w.codec.as_deref(), Some("H.264"));
+        assert_eq!(w.media_type, "movie");
+
+        assert_eq!(parse("天空之城_1986_BluRay").title, "天空之城");
+        assert_eq!(parse("2001.A.Space.Odyssey").title, "2001 A Space Odyssey");
+    }
+    #[test]
+    fn tv_episode_names_and_relative_folders() {
+        let man = parse(
+            "The Man in the High Castle (2015) - S01E01 - The New World (1080p AMZN WEB-DL x265 MONOLITH)",
         );
+        assert_eq!(man.title, "The Man in the High Castle");
+        assert_eq!(man.year.as_deref(), Some("2015"));
+        assert_eq!(man.season, Some(1));
+        assert_eq!(man.episode, Some(1));
+        assert_eq!(man.episode_title.as_deref(), Some("The New World"));
+        assert_eq!(man.media_type, "tv");
+        assert_eq!(man.resolution.as_deref(), Some("1080p"));
+        assert_eq!(man.codec.as_deref(), Some("HEVC"));
+
+        let hp = parse("Harry.Potter.S01E01.The.Boy.Who.Lived.1080p.WEBRip.10Bit.DDP5.1.x265-NeoNoir");
+        assert_eq!(hp.title, "Harry Potter");
+        assert_eq!(hp.season, Some(1));
+        assert_eq!(hp.episode, Some(1));
+        assert_eq!(hp.episode_title.as_deref(), Some("The Boy Who Lived"));
+        assert_eq!(hp.media_type, "tv");
+
+        let alt = parse("My.Show.2x05.Night.Shift.720p");
+        assert_eq!(alt.title, "My Show");
+        assert_eq!(alt.season, Some(2));
+        assert_eq!(alt.episode, Some(5));
+        assert_eq!(alt.episode_title.as_deref(), Some("Night Shift"));
+        assert_eq!(alt.media_type, "tv");
+
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("Movies");
+        let ep_dir = root.join("The Man in the High Castle/Season 1");
+        fs::create_dir_all(&ep_dir).unwrap();
+        fs::write(ep_dir.join("The Man in the High Castle (2015) - S01E01 - The New World.mkv"), "").unwrap();
+        let out = scan(vec![root]);
+        assert_eq!(out.movies.len(), 1);
         assert_eq!(
-            parse("1917 (2019) [1080p] WEB-DL H.264"),
-            (
-                "1917".into(),
-                Some("2019".into()),
-                Some("1080p".into()),
-                Some("H.264".into())
-            )
+            out.movies[0].movie_meta.relative_folders,
+            vec!["The Man in the High Castle", "Season 1"]
         );
-        assert_eq!(parse("天空之城_1986_BluRay").0, "天空之城");
-        assert_eq!(parse("2001.A.Space.Odyssey").0, "2001 A Space Odyssey");
+        assert!(out.movies[0].movie_meta.root_folder.is_some());
     }
     #[test]
     fn filters_partial_movie_downloads() {

@@ -272,7 +272,20 @@ export interface BaseItem {
       title: string;
       codec: string;
     }[];
+    season?: number;
+    episode?: number;
+    episodeTitle?: string;
+    mediaType?: "movie" | "tv";
+    rootFolder?: string;
+    relativeFolders?: string[];
   };
+}
+
+export interface UserGroup {
+  id: string;
+  name: string;
+  scope: "games" | "movies";
+  itemIds: string[];
 }
 type Specific<K extends HubItemKind, F extends keyof BaseItem> = BaseItem & {
   kind: K;
@@ -418,23 +431,56 @@ export const samples: HubItem[] = [
     },
   },
   ...[
-    ["The Secret Life of Walter Mitty", "2013", "114", "#5f8e98"],
-    ["Dune", "2021", "155", "#a26131"],
-    ["Interstellar", "2014", "169", "#586475"],
-    ["The Grand Budapest Hotel", "2014", "100", "#854858"],
-  ].map(([title, year, length, accentColor], i): HubItem => ({
+    ["The Secret Life of Walter Mitty", "2013", "114", "#5f8e98", []],
+    ["Dune", "2021", "155", "#a26131", ["Sci-Fi"]],
+    ["Interstellar", "2014", "169", "#586475", ["Sci-Fi"]],
+    ["The Grand Budapest Hotel", "2014", "100", "#854858", []],
+  ].map(([title, year, length, accentColor, relativeFolders], i): HubItem => ({
     id: "movie:sample-" + i,
     kind: "local_movie",
-    title,
-    artwork: { accentColor },
+    title: title as string,
+    artwork: { accentColor: accentColor as string },
     movieMeta: {
-      filePath: "~/Movies/" + title + ".mkv",
-      year,
+      filePath:
+        "~/Movies/" +
+        ((relativeFolders as string[]).length
+          ? (relativeFolders as string[]).join("/") + "/"
+          : "") +
+        title +
+        ".mkv",
+      year: year as string,
       runtimeMinutes: Number(length),
       resolution: "1080p",
       codec: "H.264",
+      mediaType: "movie",
+      rootFolder: "~/Movies",
+      relativeFolders: relativeFolders as string[],
       languages: ["en"],
       subtitlePaths: ["~/Movies/" + title + ".en.srt"],
+    },
+  })),
+  ...[
+    [1, 1, "The New World"],
+    [1, 2, "Sunrise"],
+  ].map(([season, episode, episodeTitle]): HubItem => ({
+    id: `movie:sample-tmithc-s0${season}e0${episode}`,
+    kind: "local_movie",
+    title: "The Man in the High Castle",
+    artwork: { accentColor: "#2f3542" },
+    movieMeta: {
+      filePath: `~/Movies/The Man in the High Castle/Season ${season}/The Man in the High Castle (2015) - S0${season}E0${episode} - ${episodeTitle}.mkv`,
+      year: "2015",
+      season: season as number,
+      episode: episode as number,
+      episodeTitle: episodeTitle as string,
+      mediaType: "tv",
+      runtimeMinutes: 60,
+      resolution: "1080p",
+      codec: "HEVC",
+      rootFolder: "~/Movies",
+      relativeFolders: ["The Man in the High Castle", `Season ${season}`],
+      languages: ["en"],
+      subtitlePaths: [],
     },
   })),
 ];
@@ -479,6 +525,64 @@ export type Movie = Extract<HubItem, { kind: "local_movie" }>;
 
 export const steamId = (item: HubItem) =>
   item.nativeMeta?.steamAppId || item.crossoverMeta?.appId;
+
+export function formatEpisodeCode(
+  season?: number | null,
+  episode?: number | null,
+): string | undefined {
+  if (typeof season !== "number" || typeof episode !== "number") return undefined;
+  return `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`;
+}
+
+export function folderArtKey(
+  rootFolder: string,
+  relFolders: string[],
+): string {
+  const joined = [rootFolder.replace(/\/+$/, ""), ...relFolders]
+    .filter(Boolean)
+    .join("/");
+  return `folder:${joined}`;
+}
+
+export function groupArtKey(groupId: string): string {
+  return `group:${groupId}`;
+}
+
+export function movieFolderKeys(movie: Movie): string[] {
+  const root = movie.movieMeta.rootFolder || "";
+  const rel = movie.movieMeta.relativeFolders || [];
+  if (!root && !rel.length) return [];
+  const keys: string[] = [];
+  for (let i = rel.length; i >= 1; i--) {
+    keys.push(folderArtKey(root, rel.slice(0, i)));
+  }
+  return keys;
+}
+
+export function movieFolderTargets(
+  movie: Movie,
+  allMovies: Movie[],
+): { key: string; label: string; count: number }[] {
+  const root = movie.movieMeta.rootFolder || "";
+  const rel = movie.movieMeta.relativeFolders || [];
+  if (!rel.length) return [];
+  const targets: { key: string; label: string; count: number }[] = [];
+  for (let i = rel.length; i >= 1; i--) {
+    const prefix = rel.slice(0, i);
+    const key = folderArtKey(root, prefix);
+    const count = allMovies.filter((m) => {
+      const mRoot = m.movieMeta.rootFolder || "";
+      const mRel = m.movieMeta.relativeFolders || [];
+      return (
+        mRoot === root &&
+        mRel.length >= i &&
+        prefix.every((seg, idx) => mRel[idx] === seg)
+      );
+    }).length;
+    targets.push({ key, label: prefix[prefix.length - 1], count });
+  }
+  return targets;
+}
 export function progress(item: HubItem) {
   const duration = (item.movieMeta?.runtimeMinutes || 0) * 60;
   const position = item.movieMeta?.positionSecs || 0;

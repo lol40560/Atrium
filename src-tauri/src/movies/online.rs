@@ -70,11 +70,12 @@ fn paths(entry: &Entry) -> (PathBuf, PathBuf) {
     cache_paths(
         &entry.title,
         entry.movie_meta.year.as_deref().unwrap_or_default(),
+        &entry.movie_meta.media_type,
     )
 }
-fn cache_paths(title: &str, year: &str) -> (PathBuf, PathBuf) {
+fn cache_paths(title: &str, year: &str, media_type: &str) -> (PathBuf, PathBuf) {
     let root = home().join("Library/Caches/com.atrium.mac");
-    let id = hash(&format!("{}|{}", title, year));
+    let id = hash(&format!("{title}|{year}|{media_type}"));
     (root.join(format!("movies/{id}.json")), root.join("artwork"))
 }
 fn cached(path: &Path) -> Option<Value> {
@@ -131,12 +132,32 @@ fn merge(zh: &Value, en: &Value) -> Value {
     }
     data
 }
-async fn lookup(entry: &Entry, token: &str) -> Result<Value> {
+fn normalize_tv(mut data: Value) -> Value {
+    if data["title"].as_str().is_none_or(|v| v.trim().is_empty()) {
+        if let Some(name) = data["name"].as_str() {
+            data["title"] = json!(name);
+        }
+    }
+    if data["release_date"].as_str().is_none_or(|v| v.trim().is_empty()) {
+        if let Some(date) = data["first_air_date"].as_str() {
+            data["release_date"] = json!(date);
+        }
+    }
+    if data["runtime"].is_null() {
+        if let Some(rt) = data["episode_run_time"].as_array().and_then(|a| a.first()) {
+            data["runtime"] = rt.clone();
+        }
+    }
+    data
+}
+async fn lookup_tmdb_kind(entry: &Entry, token: &str, is_tv: bool) -> Result<Value> {
+    let search_ep = if is_tv { "search/tv" } else { "search/movie" };
+    let year_key = if is_tv { "first_air_date_year" } else { "year" };
     let mut id = None;
     for lang in ["zh-TW", "en-US"] {
-        let mut req = tmdb("search/movie", token, lang).query(&[("query", &entry.title)]);
+        let mut req = tmdb(search_ep, token, lang).query(&[("query", &entry.title)]);
         if let Some(year) = &entry.movie_meta.year {
-            req = req.query(&[("year", year)])
+            req = req.query(&[(year_key, year)])
         }
         let search = request(req, TMDB).await?;
         id = search["results"][0]["id"].as_u64();
@@ -145,12 +166,16 @@ async fn lookup(entry: &Entry, token: &str) -> Result<Value> {
         }
     }
     let Some(id) = id else { return Ok(Value::Null) };
-    let endpoint = format!("movie/{id}");
+    let endpoint = format!("{}/{id}", if is_tv { "tv" } else { "movie" });
     let zh = match request(tmdb(&endpoint, token, "zh-TW"), TMDB).await {
         Ok(data) => data,
-        Err(e) if e.contains("404") => return request(tmdb(&endpoint, token, "en-US"), TMDB).await,
+        Err(e) if e.contains("404") => {
+            let en = request(tmdb(&endpoint, token, "en-US"), TMDB).await?;
+            return Ok(if is_tv { normalize_tv(en) } else { en });
+        }
         Err(e) => return Err(e),
     };
+    let zh = if is_tv { normalize_tv(zh) } else { zh };
     if ["overview", "poster_path", "backdrop_path", "title"]
         .iter()
         .any(|k| zh[k].as_str().is_none_or(|v| v.trim().is_empty()))
@@ -159,9 +184,21 @@ async fn lookup(entry: &Entry, token: &str) -> Result<Value> {
         let en = request(tmdb(&endpoint, token, "en-US"), TMDB)
             .await
             .unwrap_or_default();
+        let en = if is_tv { normalize_tv(en) } else { en };
         return Ok(merge(&zh, &en));
     }
     Ok(zh)
+}
+async fn lookup(entry: &Entry, token: &str) -> Result<Value> {
+    if entry.movie_meta.media_type == "tv" {
+        lookup_tmdb_kind(entry, token, true).await
+    } else {
+        let movie = lookup_tmdb_kind(entry, token, false).await?;
+        if !movie.is_null() {
+            return Ok(movie);
+        }
+        lookup_tmdb_kind(entry, token, true).await
+    }
 }
 pub fn cached_imdb_id(entry: &Entry) -> Option<String> {
     let data = cached(&paths(entry).0)?;
@@ -189,7 +226,10 @@ fn copy_image_to_cache(src: &Path, cache_dir: &Path, key_name: &str) -> Option<P
     Some(dest)
 }
 
-pub fn find_local_sidecars(movie_path: &Path) -> (Option<PathBuf>, Option<PathBuf>) {
+pub fn find_local_sidecars(
+    movie_path: &Path,
+    root_folder: Option<&Path>,
+) -> (Option<PathBuf>, Option<PathBuf>) {
     let Some(dir) = movie_path.parent() else {
         return (None, None);
     };
@@ -199,10 +239,10 @@ pub fn find_local_sidecars(movie_path: &Path) -> (Option<PathBuf>, Option<PathBu
         .unwrap_or("")
         .to_owned();
     let exts = ["jpg", "jpeg", "png", "webp"];
-    let find_first = |names: &[String]| -> Option<PathBuf> {
+    let find_first = |target_dir: &Path, names: &[String]| -> Option<PathBuf> {
         for base in names {
             for ext in exts {
-                let candidate = dir.join(format!("{base}.{ext}"));
+                let candidate = target_dir.join(format!("{base}.{ext}"));
                 if candidate.is_file() {
                     return Some(candidate);
                 }
@@ -223,7 +263,103 @@ pub fn find_local_sidecars(movie_path: &Path) -> (Option<PathBuf>, Option<PathBu
         "fanart".into(),
         "backdrop".into(),
     ];
-    (find_first(&poster_names), find_first(&hero_names))
+    let mut poster = find_first(dir, &poster_names);
+    let mut hero = find_first(dir, &hero_names);
+
+    if poster.is_none() || hero.is_none() {
+        let folder_poster_names: Vec<String> =
+            vec!["poster".into(), "folder".into(), "cover".into()];
+        let folder_hero_names: Vec<String> = vec!["fanart".into(), "backdrop".into()];
+        let mut cursor = dir.parent();
+        for _ in 0..4 {
+            let Some(parent) = cursor else { break };
+            if let Some(root) = root_folder {
+                if !parent.starts_with(root) {
+                    break;
+                }
+            }
+            if poster.is_none() {
+                poster = find_first(parent, &folder_poster_names);
+            }
+            if hero.is_none() {
+                hero = find_first(parent, &folder_hero_names);
+            }
+            if poster.is_some() && hero.is_some() {
+                break;
+            }
+            cursor = parent.parent();
+        }
+    }
+    (poster, hero)
+}
+
+fn strip_html_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_tag = false;
+    for ch in input.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn parse_tvmaze_show(val: &Value) -> Option<Value> {
+    let id = val.get("id")?.as_u64()?;
+    let title = val.get("name")?.as_str()?;
+    let image_url = val["image"]["original"]
+        .as_str()
+        .or_else(|| val["image"]["medium"].as_str())?;
+    if !image_url.starts_with("https://") {
+        return None;
+    }
+    let overview = val["summary"].as_str().map(strip_html_tags);
+    let runtime = val["averageRuntime"]
+        .as_u64()
+        .or_else(|| val["runtime"].as_u64());
+    let rating = val["rating"]["average"].as_f64();
+    Some(json!({
+        "tvmazeId": id,
+        "title": title,
+        "overview": overview,
+        "release_date": val["premiered"],
+        "runtime": runtime,
+        "vote_average": rating,
+        "tvmaze_artwork": image_url,
+    }))
+}
+
+async fn lookup_tvmaze(entry: &Entry, cache_dir: &Path) -> Option<(Value, Option<PathBuf>)> {
+    let resp = CLIENT
+        .get("https://api.tvmaze.com/singlesearch/shows")
+        .query(&[("q", entry.title.as_str())])
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let val: Value = resp.json().await.ok()?;
+    let hit = parse_tvmaze_show(&val)?;
+    let art_url = hit["tvmaze_artwork"].as_str()?;
+    let tid = hit["tvmazeId"].as_u64().unwrap_or(0);
+    let art_path = cache_dir.join(format!("tvmaze-{tid}.jpg"));
+    let poster = if art_path.is_file() {
+        Some(art_path)
+    } else if let Ok(img_bytes) = bytes(CLIENT.get(art_url), "TVMaze", 8_000_000).await {
+        if img_bytes.starts_with(b"\xff\xd8\xff") || img_bytes.starts_with(b"\x89PNG") {
+            let _ = write_cache(&art_path, &img_bytes);
+            Some(art_path)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    Some((hit, poster))
 }
 
 pub fn parse_itunes_movie(val: &Value, title: &str, year: Option<&str>) -> Option<Value> {
@@ -238,7 +374,11 @@ pub fn parse_itunes_movie(val: &Value, title: &str, year: Option<&str>) -> Optio
     let target_year = year.and_then(|y| y.parse::<i32>().ok());
     let mut best: Option<(i32, &Value)> = None;
     for r in results {
-        let name = r.get("trackName").and_then(|v| v.as_str()).unwrap_or("");
+        let name = r
+            .get("trackName")
+            .or_else(|| r.get("collectionName"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         if name.is_empty() {
             continue;
         }
@@ -278,9 +418,12 @@ pub fn parse_itunes_movie(val: &Value, title: &str, year: Option<&str>) -> Optio
         .get("trackTimeMillis")
         .and_then(|v| v.as_u64())
         .map(|ms| (ms as f64 / 60000.0).round() as u64);
+    let hit_title = hit["trackName"]
+        .as_str()
+        .or_else(|| hit["collectionName"].as_str());
     Some(json!({
-        "itunesId": hit["trackId"],
-        "title": hit["trackName"],
+        "itunesId": hit["trackId"].as_u64().or_else(|| hit["collectionId"].as_u64()),
+        "title": hit_title,
         "overview": hit["longDescription"].as_str().or_else(|| hit["shortDescription"].as_str()),
         "release_date": hit["releaseDate"],
         "runtime": runtime,
@@ -289,12 +432,18 @@ pub fn parse_itunes_movie(val: &Value, title: &str, year: Option<&str>) -> Optio
 }
 
 async fn lookup_itunes(entry: &Entry, cache_dir: &Path) -> Option<(Value, Option<PathBuf>)> {
+    let is_tv = entry.movie_meta.media_type == "tv";
+    let (media, entity) = if is_tv {
+        ("tvShow", "tvSeason")
+    } else {
+        ("movie", "movie")
+    };
     for country in ["tw", "us"] {
         let resp = CLIENT
             .get("https://itunes.apple.com/search")
             .query(&[
-                ("media", "movie"),
-                ("entity", "movie"),
+                ("media", media),
+                ("entity", entity),
                 ("country", country),
                 ("term", entry.title.as_str()),
                 ("limit", "5"),
@@ -326,6 +475,46 @@ async fn lookup_itunes(entry: &Entry, cache_dir: &Path) -> Option<(Value, Option
             None
         };
         return Some((hit, poster));
+    }
+    None
+}
+
+async fn ffmpeg_thumbnail(movie_path: &Path, cache_dir: &Path, key_hash: &str) -> Option<PathBuf> {
+    if !movie_path.is_file() {
+        return None;
+    }
+    let bin = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+        .into_iter()
+        .find(|p| Path::new(p).is_file())?;
+    let dest = cache_dir.join(format!("ff-{key_hash}.jpg"));
+    if dest.is_file() {
+        return Some(dest);
+    }
+    let tmp = tempfile::tempdir().ok()?;
+    let out_file = tmp.path().join("thumb.jpg");
+    for seek in ["120", "2"] {
+        let status = tokio::time::timeout(
+            Duration::from_secs(6),
+            tokio::process::Command::new(bin)
+                .args(["-y", "-ss", seek, "-i"])
+                .arg(movie_path)
+                .args(["-frames:v", "1", "-vf", "scale=960:-1", "-q:v", "3"])
+                .arg(&out_file)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status(),
+        )
+        .await;
+        if let Ok(Ok(st)) = status {
+            if st.success() {
+                if let Ok(data) = fs::read(&out_file) {
+                    if data.starts_with(b"\xff\xd8\xff") {
+                        write_cache(&dest, &data).ok()?;
+                        return Some(dest);
+                    }
+                }
+            }
+        }
     }
     None
 }
@@ -376,8 +565,10 @@ pub async fn metadata(entry: &Entry) -> Result<Value> {
     let (path, dir) = paths(entry);
     let key_hash = hash(&entry.id);
 
-    // Layer 0: Local sidecar artwork beside the movie file
-    let (local_poster_src, local_hero_src) = find_local_sidecars(&entry.movie_meta.file_path);
+    // Layer 0: Local sidecar artwork beside the movie file or inherited from parent folders
+    let root_ref = entry.movie_meta.root_folder.as_deref().map(Path::new);
+    let (local_poster_src, local_hero_src) =
+        find_local_sidecars(&entry.movie_meta.file_path, root_ref);
     let local_poster = local_poster_src
         .as_deref()
         .and_then(|p| copy_image_to_cache(p, &dir, &format!("local-poster-{key_hash}")));
@@ -395,7 +586,11 @@ pub async fn metadata(entry: &Entry) -> Result<Value> {
 
     // Layer 1: TMDB (when key is configured)
     let token = key(TMDB).unwrap_or_default();
-    let mut data = if fresh && existing.is_some() && existing.as_ref().is_some_and(|v| v.get("itunesId").is_none()) {
+    let is_third_party = |v: &Value| v.get("itunesId").is_some() || v.get("tvmazeId").is_some();
+    let mut data = if fresh
+        && existing.is_some()
+        && existing.as_ref().is_some_and(|v| !is_third_party(v))
+    {
         existing.unwrap_or_default()
     } else if !token.is_empty() {
         match lookup(entry, &token).await {
@@ -414,7 +609,7 @@ pub async fn metadata(entry: &Entry) -> Result<Value> {
     let mut poster = local_poster;
     let mut hero = local_hero;
 
-    if !data.is_null() && data.get("itunesId").is_none() {
+    if !data.is_null() && !is_third_party(&data) {
         if poster.is_none() {
             poster = image(&dir, &data["poster_path"], "w500").await;
         }
@@ -423,7 +618,21 @@ pub async fn metadata(entry: &Entry) -> Result<Value> {
         }
     }
 
-    // Layer 2: Zero-key Apple iTunes Movie Search fallback
+    // Layer 2a: Zero-key TVMaze lookup for TV episodes
+    if poster.is_none() && entry.movie_meta.media_type == "tv" {
+        if let Some((tvmaze_data, tvmaze_poster)) = lookup_tvmaze(entry, &dir).await {
+            if data.is_null() {
+                let _ = write_cache(&path, &serde_json::to_vec(&tvmaze_data).unwrap());
+                data = tvmaze_data;
+            }
+            poster = tvmaze_poster;
+            if hero.is_none() {
+                hero = poster.clone();
+            }
+        }
+    }
+
+    // Layer 2b: Zero-key Apple iTunes Movie / TV Season Search fallback
     if poster.is_none() {
         if let Some((itunes_data, itunes_poster)) = lookup_itunes(entry, &dir).await {
             if data.is_null() {
@@ -437,11 +646,15 @@ pub async fn metadata(entry: &Entry) -> Result<Value> {
         }
     }
 
-    // Layer 3: Offline macOS QuickLook thumbnail fallback
+    // Layer 3: Offline macOS QuickLook or ffmpeg frame thumbnail fallback (covers .mkv)
     if poster.is_none() && hero.is_none() {
         if let Some(ql) = quicklook_thumbnail(&entry.movie_meta.file_path, &dir, &key_hash).await {
             poster = Some(ql.clone());
             hero = Some(ql);
+        } else if let Some(ff) = ffmpeg_thumbnail(&entry.movie_meta.file_path, &dir, &key_hash).await
+        {
+            poster = Some(ff.clone());
+            hero = Some(ff);
         }
     }
 
@@ -458,10 +671,28 @@ pub async fn metadata(entry: &Entry) -> Result<Value> {
     }
     Ok(view(&data, hero, poster))
 }
+pub(crate) fn cached_artwork_path(entry: &Entry) -> Option<PathBuf> {
+    let (file, dir) = paths(entry);
+    let data = cached(&file)?;
+    for (key, size) in [("backdrop_path", "w1280"), ("poster_path", "w500")] {
+        if let Some(name) = data[key].as_str().and_then(|s| s.strip_prefix('/')) {
+            if !name.contains('/') {
+                let p = dir.join(format!("tmdb-{size}-{name}"));
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn offline_metadata(row: &Value) -> Value {
+    let media_type = row["movieMeta"]["mediaType"].as_str().unwrap_or("movie");
     let (file, dir) = cache_paths(
         row["title"].as_str().unwrap_or_default(),
         row["movieMeta"]["year"].as_str().unwrap_or_default(),
+        media_type,
     );
     let Some(data) = cached(&file) else {
         return Value::Null;
@@ -682,8 +913,53 @@ mod tests {
         fs::write(&movie, b"").unwrap();
         fs::write(&poster, b"jpg").unwrap();
         fs::write(&fanart, b"png").unwrap();
-        let (p, h) = find_local_sidecars(&movie);
+        let (p, h) = find_local_sidecars(&movie, None);
         assert_eq!(p, Some(poster));
         assert_eq!(h, Some(fanart));
+    }
+    #[test]
+    fn inherits_parent_folder_sidecars_within_root_and_parses_tvmaze() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Movies");
+        let show = root.join("The Man in the High Castle");
+        let season = show.join("Season 1");
+        fs::create_dir_all(&season).unwrap();
+        let movie = season.join("S01E01.mkv");
+        let show_poster = show.join("poster.jpg");
+        let show_hero = show.join("backdrop.png");
+        fs::write(&movie, b"").unwrap();
+        fs::write(&show_poster, b"jpg").unwrap();
+        fs::write(&show_hero, b"png").unwrap();
+
+        let (p, h) = find_local_sidecars(&movie, Some(&root));
+        assert_eq!(p, Some(show_poster));
+        assert_eq!(h, Some(show_hero));
+
+        // Do not walk above root_folder
+        let outside_poster = tmp.path().join("poster.jpg");
+        fs::write(&outside_poster, b"outside").unwrap();
+        let standalone = root.join("Film.mkv");
+        fs::write(&standalone, b"").unwrap();
+        let (sp, _) = find_local_sidecars(&standalone, Some(&root));
+        assert_eq!(sp, None);
+
+        let tv_payload = json!({
+            "id": 2331,
+            "name": "The Man in the High Castle",
+            "premiered": "2015-01-15",
+            "averageRuntime": 60,
+            "rating": { "average": 7.7 },
+            "summary": "<p>In an alternate history, <b>Axis powers</b> won WWII.</p>",
+            "image": {
+                "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/1/1.jpg",
+                "original": "https://static.tvmaze.com/uploads/images/original_untouched/1/1.jpg"
+            }
+        });
+        let hit = parse_tvmaze_show(&tv_payload).unwrap();
+        assert_eq!(hit["tvmazeId"], 2331);
+        assert_eq!(hit["title"], "The Man in the High Castle");
+        assert_eq!(hit["runtime"], 60);
+        assert_eq!(hit["overview"], "In an alternate history, Axis powers won WWII.");
+        assert!(hit["tvmaze_artwork"].as_str().unwrap().contains("original_untouched"));
     }
 }

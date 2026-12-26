@@ -4,5 +4,7 @@
 <dict>
   <key>NSAppleEventsUsageDescription</key>
   <string>Atrium uses Automation to control Spotify playback from the mini-player and to gently hide or restore selected workspace apps when Console Mode toggles.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Atrium hosts an on-demand local media server so your phone and friends on the same Wi-Fi can stream and watch movies together.</string>
 </dict>
 </plist>

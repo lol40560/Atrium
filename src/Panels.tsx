@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useIsPresent } from "framer-motion";
 import { Collapsible, EASE, SPRING_PILL } from "./Motion";
 import { ArtSettings } from "./Artwork";
 import { MovieSettings } from "./Movies";
+import { GroupMembershipControl } from "./Groups";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
@@ -304,209 +305,256 @@ export function Settings({
   }
   return (
     <>
-      <label className="row">
-        {t("settings.language")}
-        <select
-          aria-label={t("settings.language")}
-          value={p.language || "auto"}
-          onChange={(e) => set({ language: e.target.value as LanguagePref })}
-        >
-          {LANGUAGE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="row">
-        {t("settings.devMock")}
-        <input
-          type="checkbox"
-          disabled={forced || !isTauri()}
-          checked={mock}
-          onChange={() => {
-            set({ mock: !mock });
-            close();
-          }}
-        />
-      </label>
-      <p>
-        {forced
-          ? "Enabled by VITE_MOCK_LIBRARY."
-          : mock
-            ? "Preview only. No apps launch or bottles change."
-            : "Use sample games, streaming services and movies."}
-      </p>
-      <label className="row">
-        {t("settings.muteSounds")}
-        <input
-          type="checkbox"
-          checked={p.muted}
-          onChange={() => set({ muted: !p.muted })}
-        />
-      </label>
-      <label className="row">
-        {t("settings.autoPauseSpotify")}
-        <input
-          type="checkbox"
-          checked={p.autoPauseSpotify}
-          onChange={(e) => set({ autoPauseSpotify: e.target.checked })}
-        />
-      </label>
-      <label className="row">
-        {t("overlay.hotkeyLabel")}
-        <select
-          aria-label={t("overlay.hotkeyLabel")}
-          value={p.overlayHotkey || "Cmd+Shift+G"}
-          onChange={(e) => {
-            const val = e.target.value;
-            set({ overlayHotkey: val });
-            if (!mock && isTauri()) {
-              void invoke("set_overlay_hotkey", { hotkey: val }).catch((err) =>
-                fail(message(err)),
-              );
-            }
-          }}
-        >
-          <option value="Cmd+Shift+G">⌘⇧G</option>
-          <option value="Opt+Space">⌥Space</option>
-          <option value="Cmd+Shift+O">⌘⇧O</option>
-          <option value="Ctrl+Shift+G">⌃⇧G</option>
-          <option value="F12">F12</option>
-          <option value="off">Off</option>
-        </select>
-      </label>
-      <p>{t("overlay.hotkeyHint")}</p>
-      {!mock && isTauri() && (
-        <button
-          className="wide"
-          onClick={() => void invoke("toggle_game_overlay")}
-        >
-          {t("overlay.testOverlay")}
-        </button>
-      )}
-      <LivingSettings mock={mock} />
-      <EmulatorSettings mock={mock} refresh={refresh} />
-      <Collapsible title={t("settings.storageCache")}>
+      <div className="settingsSectionLabel">General</div>
+      <div className="settingsGroup">
+        <label className="row">
+          {t("settings.language")}
+          <select
+            aria-label={t("settings.language")}
+            value={p.language || "auto"}
+            onChange={(e) => set({ language: e.target.value as LanguagePref })}
+          >
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="row">
+          Reduce Motion
+          <input
+            type="checkbox"
+            checked={p.reduce}
+            onChange={() => set({ reduce: !p.reduce })}
+          />
+        </label>
+        <label className="row">
+          {t("settings.devMock")}
+          <input
+            type="checkbox"
+            disabled={forced || !isTauri()}
+            checked={mock}
+            onChange={() => {
+              set({ mock: !mock });
+              close();
+            }}
+          />
+        </label>
         <p>
-          Safe cleanup — never touches game saves, bottle configs, or active
-          downloads.
+          {forced
+            ? "Enabled by VITE_MOCK_LIBRARY."
+            : mock
+              ? "Preview only. No apps launch or bottles change."
+              : "Use sample games, streaming services and movies."}
         </p>
-        <div className="row compactRow">
-          <span>Artwork cache</span>
-          <small>{fmtMb(storage.data?.artworkBytes || 0)}</small>
+      </div>
+
+      <div className="settingsSectionLabel">Playback &amp; Audio</div>
+      <div className="settingsGroup">
+        <label className="row">
+          {t("settings.muteSounds")}
+          <input
+            type="checkbox"
+            checked={p.muted}
+            onChange={() => set({ muted: !p.muted })}
+          />
+        </label>
+        <label className="row">
+          {t("settings.autoPauseSpotify")}
+          <input
+            type="checkbox"
+            checked={p.autoPauseSpotify}
+            onChange={(e) => set({ autoPauseSpotify: e.target.checked })}
+          />
+        </label>
+        <label className="row">
+          {t("overlay.hotkeyLabel")}
+          <select
+            aria-label={t("overlay.hotkeyLabel")}
+            value={p.overlayHotkey || "Cmd+Shift+G"}
+            onChange={(e) => {
+              const val = e.target.value;
+              set({ overlayHotkey: val });
+              if (!mock && isTauri()) {
+                void invoke("set_overlay_hotkey", { hotkey: val }).catch((err) =>
+                  fail(message(err)),
+                );
+              }
+            }}
+          >
+            <option value="Cmd+Shift+G">⌘⇧G</option>
+            <option value="Opt+Space">⌥Space</option>
+            <option value="Cmd+Shift+O">⌘⇧O</option>
+            <option value="Ctrl+Shift+G">⌃⇧G</option>
+            <option value="F12">F12</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        <p>{t("overlay.hotkeyHint")}</p>
+        {!mock && isTauri() && (
+          <button
+            className="settingsInlineBtn"
+            onClick={() => void invoke("toggle_game_overlay")}
+          >
+            {t("overlay.testOverlay")}
+          </button>
+        )}
+      </div>
+
+      <div className="settingsSectionLabel">Library &amp; Emulators</div>
+      <div className="settingsGroup">
+        <div className="settingsGroupItem">
+          <LivingSettings mock={mock} />
         </div>
-        <button
-          className="wide"
-          onClick={() => void clearCacheTarget("artwork")}
-        >
-          <Trash2 size={14} />
-          Clear Artwork Cache
-        </button>
-        <div className="row compactRow" style={{ marginTop: 10 }}>
-          <span>Metadata &amp; compat cache</span>
-          <small>{fmtMb(storage.data?.metadataBytes || 0)}</small>
+        <div className="settingsGroupItem">
+          <EmulatorSettings mock={mock} refresh={refresh} />
         </div>
-        <button
-          className="wide"
-          onClick={() => void clearCacheTarget("metadata")}
-        >
-          <Trash2 size={14} />
-          Clear Metadata Cache
-        </button>
-        <div className="row compactRow" style={{ marginTop: 10 }}>
-          <span>Steam HTTP cache</span>
-          <small>{fmtMb(storage.data?.steamCacheBytes || 0)}</small>
+        <div className="settingsGroupItem">
+          <Collapsible title={t("settings.storageCache")}>
+            <p>
+              Safe cleanup — never touches game saves, bottle configs, or active
+              downloads.
+            </p>
+            <div className="row compactRow">
+              <span>Artwork cache</span>
+              <small>{fmtMb(storage.data?.artworkBytes || 0)}</small>
+            </div>
+            <button
+              className="settingsInlineBtn"
+              onClick={() => void clearCacheTarget("artwork")}
+            >
+              <Trash2 size={14} />
+              Clear Artwork Cache
+            </button>
+            <div className="row compactRow" style={{ marginTop: 10 }}>
+              <span>Metadata &amp; compat cache</span>
+              <small>{fmtMb(storage.data?.metadataBytes || 0)}</small>
+            </div>
+            <button
+              className="settingsInlineBtn"
+              onClick={() => void clearCacheTarget("metadata")}
+            >
+              <Trash2 size={14} />
+              Clear Metadata Cache
+            </button>
+            <div className="row compactRow" style={{ marginTop: 10 }}>
+              <span>Steam HTTP cache</span>
+              <small>{fmtMb(storage.data?.steamCacheBytes || 0)}</small>
+            </div>
+            <button
+              className="settingsInlineBtn"
+              onClick={() => void clearCacheTarget("steam_cache")}
+            >
+              <Trash2 size={14} />
+              Clear Steam HTTP Cache
+            </button>
+            {cacheMsg && (
+              <p className="compatStatusMsg" role="status">
+                {cacheMsg}
+              </p>
+            )}
+          </Collapsible>
         </div>
-        <button
-          className="wide"
-          onClick={() => void clearCacheTarget("steam_cache")}
-        >
-          <Trash2 size={14} />
-          Clear Steam HTTP Cache
-        </button>
-        {cacheMsg && (
-          <p className="compatStatusMsg" role="status">
-            {cacheMsg}
+        {!mock && (
+          <>
+            <div className="settingsGroupItem">
+              <Collapsible title="Local Movies">
+                <MovieSettings />
+              </Collapsible>
+            </div>
+            <div className="settingsGroupItem">
+              <Collapsible title="Game Library">
+                <button className="wide" onClick={add}>
+                  <Plus size={15} />
+                  Add macOS App (.app)
+                </button>
+                <button
+                  className="wide"
+                  onClick={() => {
+                    refresh();
+                    close();
+                  }}
+                >
+                  Rescan library
+                </button>
+                <label style={{ marginTop: 10 }}>
+                  CrossOver app path
+                  <input
+                    value={custom}
+                    onChange={(e) => change(e.target.value)}
+                    placeholder="/Applications/CrossOver.app"
+                  />
+                </label>
+                <p>
+                  {app ||
+                    "CrossOver not found. Leave blank for automatic detection."}
+                </p>
+                <button
+                  className="settingsInlineBtn"
+                  onClick={() => {
+                    set({ custom: custom.trim() });
+                    close();
+                  }}
+                >
+                  Apply path
+                </button>
+              </Collapsible>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="settingsSectionLabel">Artwork &amp; Integrations</div>
+      <div className="settingsGroup">
+        <ArtSettings mock={mock} />
+      </div>
+
+      <div className="settingsSectionLabel">About &amp; Diagnostics</div>
+      <div className="settingsGroup">
+        <div className="settingsField">
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: 13 }}>
+            Atrium v{update.data?.currentVersion || "1.4.0"}
+            {hw ? ` · ${hw.summary}` : ""}
           </p>
-        )}
-      </Collapsible>
-      <ArtSettings mock={mock} />
-      {!mock && (
-        <>
-          <MovieSettings />
-          <h3>Game library</h3>
-          <button className="wide" onClick={add}>
-            <Plus />
-            Add macOS App (.app)
-          </button>
-          <button
-            className="wide"
-            onClick={() => {
-              refresh();
-              close();
-            }}
-          >
-            Rescan library
-          </button>
-          <label>
-            CrossOver app path
-            <input
-              value={custom}
-              onChange={(e) => change(e.target.value)}
-              placeholder="/Applications/CrossOver.app"
-            />
-          </label>
-          <p>
-            {app || "CrossOver not found. Leave blank for automatic detection."}
-          </p>
-          <button
-            className="wide"
-            onClick={() => {
-              set({ custom: custom.trim() });
-              close();
-            }}
-          >
-            Apply path
-          </button>
-        </>
-      )}
-      <section className="aboutBox">
-        <h3>About &amp; Diagnostics</h3>
-        <p>
-          Atrium v{update.data?.currentVersion || "1.1.0"}
-          {hw ? ` · ${hw.summary}` : ""}
-        </p>
-        {update.data?.updateAvailable && update.data.releaseUrl && (
-          <button
-            className="updatePill"
-            onClick={() =>
-              void invoke("open_release_url", {
-                url: update.data!.releaseUrl,
-              }).catch((e) => fail(message(e)))
-            }
-          >
-            Update available: {update.data.latestVersion} · View on GitHub
-            <ArrowUpRight size={14} />
-          </button>
-        )}
-        {onReplayOnboarding && (
-          <button
-            className="wide"
-            onClick={() => {
-              close();
-              onReplayOnboarding();
-            }}
-          >
-            <RotateCcw size={15} />
-            Replay Welcome Guide
-          </button>
-        )}
-        <button className="wide" onClick={() => void copyDiagnostics()}>
-          {diagCopied ? <Check size={15} /> : <Copy size={15} />}
-          {diagCopied ? "Copied to clipboard" : "Copy Diagnostic Info"}
-        </button>
-      </section>
+          {update.data?.updateAvailable && update.data.releaseUrl && (
+            <button
+              className="updatePill"
+              onClick={() =>
+                void invoke("open_release_url", {
+                  url: update.data!.releaseUrl,
+                }).catch((e) => fail(message(e)))
+              }
+            >
+              Update available: {update.data.latestVersion} · View on GitHub
+              <ArrowUpRight size={14} />
+            </button>
+          )}
+          <div className="flex gap-2" style={{ marginTop: 10, flexWrap: "wrap" }}>
+            {onReplayOnboarding && (
+              <button
+                className="settingsInlineBtn"
+                style={{ margin: 0 }}
+                onClick={() => {
+                  close();
+                  onReplayOnboarding();
+                }}
+              >
+                <RotateCcw size={14} />
+                Replay Welcome Guide
+              </button>
+            )}
+            <button
+              className="settingsInlineBtn"
+              style={{ margin: 0 }}
+              onClick={() => void copyDiagnostics()}
+            >
+              {diagCopied ? <Check size={14} /> : <Copy size={14} />}
+              {diagCopied ? "Copied to clipboard" : "Copy Diagnostic Info"}
+            </button>
+          </div>
+        </div>
+      </div>
       {error && <p role="alert">{error}</p>}
     </>
   );
@@ -706,38 +754,33 @@ export function BottleSettingsDrawer({
   }
   return (
     <>
-      <div
-        className="drawerHeroBanner"
-        style={
-          game.artwork.accentColor
-            ? ({ "--drawer-accent": game.artwork.accentColor } as React.CSSProperties)
-            : undefined
-        }
-      >
-        {game.artwork.heroUrl || game.artwork.posterUrl ? (
-          <img
-            src={game.artwork.heroUrl || game.artwork.posterUrl}
-            alt=""
-            aria-hidden="true"
-          />
-        ) : null}
-        <div className="drawerHeroMeta">
-          <strong>{cx ? name : game.nativeMeta ? "macOS Native" : game.title}</strong>
-          <span>
-            {mock ? "Preview · " : ""}
-            {cx
-              ? status.data
-                ? "Running"
-                : mock
-                  ? "Stopped"
-                  : status.isError
-                    ? "Unknown"
-                    : status.isPending
-                      ? "Checking…"
-                      : "Stopped"
-              : "Ready"}
-          </span>
-        </div>
+      <div className="drawerInlineStatus">
+        <span
+          className={
+            "drawerStatusDot " +
+            (cx && status.data
+              ? "running"
+              : cx && status.isError
+                ? "warn"
+                : "idle")
+          }
+          aria-hidden="true"
+        />
+        <strong>{cx ? name : game.nativeMeta ? "macOS Native" : game.title}</strong>
+        <span>
+          {mock ? "Preview · " : ""}
+          {cx
+            ? status.data
+              ? "Running"
+              : mock
+                ? "Stopped"
+                : status.isError
+                  ? "Unknown"
+                  : status.isPending
+                    ? "Checking…"
+                    : "Stopped"
+            : "Ready"}
+        </span>
       </div>
       <div className="drawerTabs" role="tablist" aria-label="Game details sections">
         {availableTabs.map((tabId) => {
@@ -872,6 +915,9 @@ export function BottleSettingsDrawer({
                 )}
               </div>
               {variantSelector}
+              <div style={{ marginTop: 12, marginBottom: 10 }}>
+                <GroupMembershipControl itemId={game.id} scope="games" />
+              </div>
               {(cx || game.nativeMeta) && !game.appMissing && (
                 <AnimatePresence mode="wait" initial={false}>
                   {uninstallConfirm ? (

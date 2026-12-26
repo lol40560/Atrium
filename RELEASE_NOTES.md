@@ -1,8 +1,8 @@
-# Atrium v1.4.0 — Release Notes
+# Atrium v1.5.0 — Release Notes
 
-**Atrium v1.4.0** introduces the **Liquid-Obsidian** visual redesign across the living-room hub and upgrades the first-run **Onboarding** into a pure-black kinetic vector boot sequence.
+**Atrium v1.5.0** brings on-demand **Personal Media Streaming & Watch Together**, **Phone Preload & Anti-Lag Remote Streaming**, **Offline AI Captions (`whisper.cpp`)**, and **Movie Folders / Custom Groups** to macOS Apple Silicon.
 
-> *Your Mac, in living-room mode.*
+> *Your Mac, in living-room mode — and now streaming to your phone and friends with zero extra apps.*
 
 ---
 
@@ -17,22 +17,29 @@
 
 ---
 
-## What's New in v1.4.0
+## What's New in v1.5.0
 
-- **Pure-Black Kinetic Vector Onboarding:**
-  - **Flat OLED `#000000` Canvas:** Removed the rounded-square glass logo container, radial spotlight glows, fog gradients, and grain overlay for an uncluttered Apple/PS5-inspired boot screen.
-  - **Double-Door Vector Morph:** The standalone white vector **A** mark retracts its inner strut and opens outward symmetrically like double doors, unmasking the **Atrium** wordmark before dissolving completely away (`Web Animations API`).
-  - **Minimal Delayed Chrome & Replay:** Language selector, `Replay` button (`R` key), `Skip`, unified centered `Get Started` pill CTA, and spring pagination dots fade in only after the wordmark settles.
-  - **Refined Copy & Reduced Motion:** Updated tagline copy (*"Your Mac, in living-room mode."*) with matching Traditional/Simplified Chinese translations, and full `prefers-reduced-motion` support jumping straight to the settled state.
+- **Personal Media Streaming & Watch Together (On-Demand Server):**
+  - **Two Clean Modes:** Switch seamlessly between **Stream to Device** (zero-friction solo phone viewing with instant **Play Now** and in-player **Episodes / Library** browsing) and **Watch Party** (synced room with NTP clock calibration, 3-zone smooth `playbackRate` catch-up, emoji reactions, viewer roster, and optional PIN protection).
+  - **Bidirectional IINA Sync:** Host on your living-room TV in IINA while friends follow pauses, resumes, and seeks automatically in any browser.
+  - **Free Remote HTTPS Sharing:** Built-in Cloudflare Quick Tunnel (`cloudflared`) support (with one-click free installer) plus automatic Tailscale detection and crisp inline SVG QR codes.
+  - **Zero Idle Footprint:** Server, `ffmpeg`, `cloudflared`, and `caffeinate` only spin up while streaming and clean up automatically when stopped or on exit.
 
-- **Liquid-Obsidian Visual Redesign:**
-  - Deep OLED `#06070a` surface hierarchy with specular liquid-glass styling and dynamic hero ambient tinting.
-  - Centered 3-column floating navigation island with non-wrapping clock and `⌘K` quick-launch controls.
-  - De-cluttered hero metadata strip, floating detached detail drawer sheet (`26px` radius), inset settings groups, and 2×2 quick-action tiles.
+- **Anti-Lag Remote Bitrates, Phone Preload & Offline MP4 Download:**
+  - **Tuned Cellular Presets:** Adds **`480p Smooth` (1.2 Mbps)**, tunes **`720p Smooth` (2.2 Mbps — new Remote HTTPS default)** and **`1080p` (4.0 Mbps)**, and keeps **`Original` Direct Play** for LAN.
+  - **Deep Browser Buffering (`ManagedMediaSource`):** Uses `hls.js` on iOS 17.1+ Safari, Android, and desktop with 2–5 minute buffering and a visual grey buffered bar inside the scrubber.
+  - **Preload 2 Min Ahead:** Pre-warm and cache the next 2 minutes of HLS segments right on your phone before or during playback, plus an in-player quality switcher and **`Download MP4 (Offline)`** in Personal mode.
+
+- **Offline Local AI Captions (`whisper.cpp`, Zero API):**
+  - Generate `.auto.srt` subtitles 100% locally on Apple Silicon Metal GPU (auto-detect, English, Chinese, Japanese, Korean) using `large-v3-turbo` or `small` models — no API keys or cloud uploads required.
+  - Full dual-mode caption rendering in the web player (custom overlay with font size & timing offset inline + automatic native `<track>` handoff in iOS Safari fullscreen), plus automatic UTF-8 / Big5 / GB18030 / UTF-16 decoding.
+
+- **Movie Folders, TV Episodes & Custom Groups:**
+  - Browse local movies and TV series by folder or custom group with episode badges (`S01E01`), inherited folder artwork, and refined Liquid-Obsidian movie details UI.
+  - Refactored Rust `SyncHub` locking (eliminates WebSocket join deadlock) and fixed HLS segment PIN authorization.
 
 ---
 
-## Carried Forward from v1.3.x
+## Carried Forward from v1.4.x
 
-- Frameless 3-zone Onboarding with zero native scrollbars, keyboard (`←`/`→`/`Enter`), and gamepad navigation.
-- Console Mode auto-fullscreen, Media Pause Overlay with quick subtitle switcher (IINA IPC + YouTube TV), In-Game Quick Overlay (`⌘⇧G`), categorized animated Game Detail Drawer tabs with smart deep-linking, and full top-bar gamepad navigation.
+- Liquid-Obsidian visual redesign, pure-black kinetic vector Onboarding, Console Mode auto-fullscreen, Media Pause Overlay, In-Game Quick Overlay (`⌘⇧G`), CrossOver/Steam/Emulator management, and zero-key artwork/subtitle discovery.

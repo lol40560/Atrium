@@ -1,6 +1,7 @@
 pub mod ipc;
+pub mod local_captions;
 pub mod online;
-mod scanner;
+pub(crate) mod scanner;
 pub mod subtitles;
 use crate::credentials::{key, save_key};
 use crate::crossover::locator::{expand, home};
@@ -53,13 +54,34 @@ pub async fn pick_movie_folders() -> Vec<PathBuf> {
 #[derive(Default)]
 pub struct Catalog(Mutex<HashMap<String, Entry>>, tokio::sync::Mutex<()>);
 impl Catalog {
-    fn get(&self, id: &str) -> Result<Entry> {
+    pub(crate) fn get(&self, id: &str) -> Result<Entry> {
         self.0
             .lock()
             .unwrap()
             .get(id)
             .cloned()
             .ok_or_else(|| "Movie unavailable. Rescan your folders.".into())
+    }
+
+    pub(crate) fn list(&self) -> Vec<Entry> {
+        let mut items: Vec<Entry> = self.0.lock().unwrap().values().cloned().collect();
+        items.sort_by(|a, b| {
+            a.title
+                .cmp(&b.title)
+                .then_with(|| a.movie_meta.season.cmp(&b.movie_meta.season))
+                .then_with(|| a.movie_meta.episode.cmp(&b.movie_meta.episode))
+        });
+        items
+    }
+
+    pub(crate) fn add_subtitle(&self, id: &str, path: PathBuf, lang: String) {
+        if let Some(item) = self.0.lock().unwrap().get_mut(id) {
+            let meta = &mut item.movie_meta;
+            if !meta.subtitle_paths.contains(&path) {
+                meta.subtitle_paths.push(path);
+                meta.languages.push(lang);
+            }
+        }
     }
 }
 #[tauri::command]
@@ -172,7 +194,7 @@ pub async fn import_subtitle(
     }
     Ok(dest)
 }
-fn cli(custom: &str) -> Option<PathBuf> {
+pub(crate) fn cli(custom: &str) -> Option<PathBuf> {
     let paths = if custom.trim().is_empty() {
         vec![
             PathBuf::from("/Applications/IINA.app/Contents/MacOS/iina-cli"),
